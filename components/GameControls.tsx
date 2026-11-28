@@ -87,9 +87,9 @@ const GameControls: React.FC<GameControlsProps> = ({
            </div>
         </div>
 
-        <button
+        <button 
           onClick={onReset}
-          className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 dark:bg-ocean-600 dark:hover:bg-ocean-500 text-white rounded-lg font-bold shadow-lg transition-all active:scale-95 text-sm"
+          className="min-h-11 flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 dark:bg-ocean-600 dark:hover:bg-ocean-500 text-white rounded-lg font-bold shadow-lg transition-all active:scale-95 text-sm"
         >
           <RotateCcw className="w-4 h-4" />
           {t.playAgain}
@@ -118,8 +118,9 @@ const GameControls: React.FC<GameControlsProps> = ({
         </div>
         <button 
           onClick={() => setShowSettings(!showSettings)}
+          aria-label={t.settings}
           className={cn(
-            "p-1.5 rounded-full transition-colors flex items-center gap-1 text-[10px] font-bold uppercase",
+            "min-h-11 min-w-11 justify-center p-1.5 rounded-full transition-colors flex items-center gap-1 text-[10px] font-bold uppercase",
             showSettings ? "bg-blue-100 text-blue-600 dark:bg-ocean-800 dark:text-white" : "text-slate-500 hover:text-slate-700 dark:text-ocean-300 dark:hover:text-white"
           )}
         >
@@ -146,7 +147,7 @@ const GameControls: React.FC<GameControlsProps> = ({
 
       {/* AI Difficulty Selector */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[10px] font-bold text-slate-400 dark:text-ocean-300 uppercase tracking-wider flex items-center gap-1.5">
+        <span className="text-[10px] font-bold text-slate-600 dark:text-ocean-300 uppercase tracking-wider flex items-center gap-1.5">
           <BrainCircuit className="w-3 h-3" />
           {t.aiIntelligence}
         </span>
@@ -156,10 +157,10 @@ const GameControls: React.FC<GameControlsProps> = ({
               key={level}
               onClick={() => setDifficulty(level)}
               className={cn(
-                "py-1.5 px-1 rounded-md text-[10px] font-bold uppercase transition-all text-center",
+                "min-h-11 flex items-center justify-center py-1.5 px-1 rounded-md text-[10px] font-bold uppercase transition-all text-center",
                 difficulty === level
                   ? "bg-white dark:bg-ocean-600 text-blue-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10"
-                  : "text-slate-500 dark:text-ocean-400 hover:bg-white/50 dark:hover:bg-white/10"
+                  : "text-slate-600 dark:text-ocean-400 hover:bg-white/50 dark:hover:bg-white/10"
               )}
             >
               {level}
@@ -170,7 +171,7 @@ const GameControls: React.FC<GameControlsProps> = ({
 
       <div className="flex flex-col gap-2 flex-1 min-h-0">
         <div className="flex items-center justify-between">
-           <span className="text-xs font-bold text-slate-400 dark:text-ocean-300 uppercase tracking-wider">{t.remainingShips}</span>
+           <span className="text-xs font-bold text-slate-600 dark:text-ocean-300 uppercase tracking-wider">{t.remainingShips}</span>
         </div>
         <div className="space-y-1.5 overflow-y-auto pr-1">
           {unplacedShips.length === 0 ? (
@@ -211,7 +212,7 @@ const GameControls: React.FC<GameControlsProps> = ({
         <button
           onClick={() => setOrientation(orientation === 'horizontal' ? 'vertical' : 'horizontal')}
           className={cn(
-            "flex items-center justify-center gap-2 p-2 rounded-lg transition-all font-semibold border text-xs sm:text-sm",
+            "min-h-11 flex items-center justify-center gap-2 p-2 rounded-lg transition-all font-semibold border text-xs sm:text-sm",
             "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200",
             "dark:bg-ocean-800 dark:hover:bg-ocean-700 dark:text-white dark:border-ocean-600"
           )}
@@ -223,7 +224,7 @@ const GameControls: React.FC<GameControlsProps> = ({
         <button
           onClick={onRandomize}
           className={cn(
-            "flex items-center justify-center gap-2 p-2 rounded-lg transition-all font-semibold border text-xs sm:text-sm",
+            "min-h-11 flex items-center justify-center gap-2 p-2 rounded-lg transition-all font-semibold border text-xs sm:text-sm",
             "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200",
             "dark:bg-ocean-800 dark:hover:bg-ocean-700 dark:text-white dark:border-ocean-600"
           )}

@@ -57,7 +57,7 @@ const Cell: React.FC<CellProps> = ({
       onClick={!disabled ? onClick : undefined}
       onKeyDown={handleKeyDown}
       className={cn(
-        "relative w-full h-full aspect-square border border-white/5 flex items-center justify-center transition-all duration-200 overflow-hidden outline-none",
+        "board-cell relative w-full h-full aspect-square border border-white/5 flex items-center justify-center transition-all duration-200 overflow-hidden outline-none",
         "bg-ocean-950",
         !disabled && !isHit && !isMiss && "cursor-crosshair hover:bg-white/10",
         !disabled && "focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:z-50",

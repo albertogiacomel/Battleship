@@ -82,7 +82,7 @@ const Board: React.FC<BoardProps> = ({
         {/* Row Numbers (Left Side) */}
         {/* FIX: Using grid-rows-10 and applying transparent borders/padding to match the Game Grid exactly */}
         <div className={cn(
-          "grid grid-rows-10 gap-px pr-1 sm:pr-2 text-[8px] sm:text-[10px] font-bold text-slate-400 dark:text-ocean-300 select-none",
+          "grid grid-rows-10 gap-px pr-1 sm:pr-2 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 select-none",
           commonContainerStyles,
           "border-transparent" // Invisible border just for spacing
         )}>
@@ -95,7 +95,7 @@ const Board: React.FC<BoardProps> = ({
 
         <div className="flex-1">
           {/* Column Letters (Top Side) */}
-          <div className="grid grid-cols-10 mb-0.5 text-[8px] sm:text-[10px] font-bold text-slate-400 dark:text-ocean-300 text-center select-none px-[2px] sm:px-1">
+          <div className="grid grid-cols-10 mb-0.5 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 text-center select-none px-[2px] sm:px-1">
              {COLS.map(c => <div key={c}>{c}</div>)}
           </div>
 

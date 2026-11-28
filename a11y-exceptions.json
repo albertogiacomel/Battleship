@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "selector": ".board-cell",
+      "reason": "Griglia di gioco densa: 100 caselle contigue non possono raggiungere 44 px senza rompere il campo di battaglia (WCAG 2.5.8 essential)",
+      "maxSize": 43
+    }
+  ]
+}

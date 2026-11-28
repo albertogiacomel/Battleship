@@ -356,7 +356,7 @@ const App: React.FC = () => {
       
       <div className="w-full h-full flex flex-col max-w-[1400px] mx-auto p-3 sm:p-4">
         {/* Header */}
-        <header className="flex-none mb-4 flex flex-row items-center justify-between border-b border-slate-300 dark:border-ocean-800/50 pb-3 gap-2 transition-colors z-20">
+        <header className="flex-none mb-4 flex flex-row flex-wrap items-center justify-between border-b border-slate-300 dark:border-ocean-800/50 pb-3 gap-2 transition-colors z-20">
            <div className="flex items-center gap-2 sm:gap-3">
               <div className="p-2 rounded-lg shadow-lg bg-blue-600 dark:bg-ocean-600 text-white shadow-blue-500/30 dark:shadow-ocean-500/20">
                 <Anchor className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -369,7 +369,7 @@ const App: React.FC = () => {
               </div>
            </div>
 
-           <div className="flex items-center gap-2">
+           <div className="flex flex-wrap items-center gap-2">
               <div className={cn(
                 "hidden sm:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full border shadow-sm transition-colors mr-2",
                 "bg-white text-blue-700 border-blue-200",
@@ -382,7 +382,7 @@ const App: React.FC = () => {
               <div className="flex items-center bg-white dark:bg-white/5 rounded-full p-1 border border-slate-200 dark:border-white/10 shadow-sm">
                 <button 
                   onClick={() => handleReset(false)}
-                  className="p-1.5 sm:p-2 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors text-slate-600 dark:text-slate-300"
+                  className="min-h-11 min-w-11 flex items-center justify-center p-1.5 sm:p-2 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors text-slate-600 dark:text-slate-300"
                   title={t.playAgain}
                   aria-label={t.playAgain}
                 >
@@ -490,7 +490,7 @@ const App: React.FC = () => {
 
               {gameState.phase === 'setup' ? (
                 <div className="max-w-md lg:max-w-lg mx-auto w-full animate-in zoom-in duration-500">
-                  <div className="bg-white/50 dark:bg-ocean-900/20 p-4 rounded-2xl border border-slate-200 dark:border-white/5 shadow-xl">
+                  <div className="bg-white/50 dark:bg-ocean-900/20 p-2 sm:p-4 rounded-2xl border border-slate-200 dark:border-white/5 shadow-xl">
                     <Board 
                       title={t.setupTitle}
                       grid={setupGrid} 
