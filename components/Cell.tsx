@@ -5,7 +5,7 @@ import { GAME_ASSETS } from '../constants';
 
 interface CellProps {
   cell: CellData;
-  onClick?: () => void;
+  onClick?: (x: number, y: number) => void;
   showShip?: boolean;
   disabled?: boolean;
   isPreview?: boolean;
@@ -34,11 +34,17 @@ const Cell: React.FC<CellProps> = ({
   const hasVisibleShip = (isPlayer && isShip) || isSunk || (isHit && !isPlayer && cell.shipId);
   const showWater = !isFoggy && !hasVisibleShip;
 
+  const handleClick = () => {
+    if (!disabled && onClick) {
+      onClick(cell.x, cell.y);
+    }
+  };
+
   // Accessibility helpers
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!disabled && onClick && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      onClick();
+      onClick(cell.x, cell.y);
     }
   };
 
@@ -54,7 +60,7 @@ const Cell: React.FC<CellProps> = ({
       tabIndex={!disabled ? 0 : -1}
       aria-label={`${colLabel}${rowLabel}, ${statusLabel}`}
       aria-disabled={disabled}
-      onClick={!disabled ? onClick : undefined}
+      onClick={!disabled ? handleClick : undefined}
       onKeyDown={handleKeyDown}
       className={cn(
         "board-cell relative w-full h-full aspect-square border border-white/5 flex items-center justify-center transition-all duration-200 overflow-hidden outline-none",

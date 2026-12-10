@@ -1,6 +1,6 @@
 
 import { GRID_SIZE, SHIPS } from '../constants';
-import { Grid, PlacedShip, Coordinate, CellData, ShipConfig, Difficulty } from '../types';
+import { Grid, PlacedShip, Coordinate, CellData, CellStatus, ShipConfig, Difficulty } from '../types';
 
 export const createEmptyGrid = (): Grid => {
   return Array.from({ length: GRID_SIZE }, (_, y) =>
@@ -55,6 +55,88 @@ export const getShipCoordinates = (
     });
   }
   return coords;
+};
+
+export interface GridCellUpdate {
+  x: number;
+  y: number;
+  status: CellStatus;
+  shipId?: string;
+}
+
+export const updateGridCells = (
+  grid: Grid,
+  updates: ReadonlyArray<GridCellUpdate>
+): Grid => {
+  if (updates.length === 0) return grid;
+
+  const updatesByRow = new Map<number, GridCellUpdate[]>();
+  for (const update of updates) {
+    let rowUpdates = updatesByRow.get(update.y);
+    if (!rowUpdates) {
+      rowUpdates = [];
+      updatesByRow.set(update.y, rowUpdates);
+    }
+    rowUpdates.push(update);
+  }
+
+  let gridChanged = false;
+  const nextGrid = grid.slice();
+
+  for (const [y, rowUpdates] of updatesByRow) {
+    const prevRow = grid[y];
+    if (!prevRow) continue;
+
+    let nextRow: CellData[] | null = null;
+    for (const update of rowUpdates) {
+      const prevCell = prevRow[update.x];
+      if (!prevCell) continue;
+
+      const nextShipId = update.shipId !== undefined ? update.shipId : prevCell.shipId;
+      if (prevCell.status === update.status && prevCell.shipId === nextShipId) {
+        continue;
+      }
+
+      if (!nextRow) {
+        nextRow = prevRow.slice();
+      }
+      nextRow[update.x] = {
+        ...prevCell,
+        status: update.status,
+        ...(update.shipId !== undefined ? { shipId: update.shipId } : {}),
+      };
+    }
+
+    if (nextRow) {
+      nextGrid[y] = nextRow;
+      gridChanged = true;
+    }
+  }
+
+  return gridChanged ? nextGrid : grid;
+};
+
+export const applyShipHit = (
+  ships: PlacedShip[],
+  shipId?: string
+): { ships: PlacedShip[]; hitShip: PlacedShip | null } => {
+  if (!shipId) {
+    return { ships, hitShip: null };
+  }
+
+  const shipIndex = ships.findIndex(s => s.id === shipId);
+  if (shipIndex === -1) {
+    return { ships, hitShip: null };
+  }
+
+  const updatedShip: PlacedShip = {
+    ...ships[shipIndex],
+    hits: ships[shipIndex].hits + 1,
+  };
+  const nextShips = ships.slice();
+  nextShips[shipIndex] = updatedShip;
+
+  return { ships: nextShips, hitShip: updatedShip };
 };
 
 export const placeShip = (

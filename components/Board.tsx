@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Grid, PlacedShip, ShipConfig, Coordinate, Language } from '../types';
 import Cell from './Cell';
 import ShipGraphic from './ShipGraphic';
@@ -38,6 +38,27 @@ const Board: React.FC<BoardProps> = ({
 }) => {
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null);
   const t = DICTIONARY[lang];
+  const showPlacementHover = Boolean(isPlacementPhase && currentShipToPlace);
+
+  useEffect(() => {
+    if (!showPlacementHover && hoverCoord !== null) {
+      setHoverCoord(null);
+    }
+  }, [showPlacementHover, hoverCoord]);
+
+  const handleCellClick = useCallback((x: number, y: number) => {
+    if (isPlacementPhase && onPlaceShip) {
+      onPlaceShip(x, y);
+    } else if (onCellClick) {
+      onCellClick(x, y);
+    }
+  }, [isPlacementPhase, onPlaceShip, onCellClick]);
+
+  const handleMouseLeave = useCallback(() => {
+    if (showPlacementHover) {
+      setHoverCoord(prev => (prev !== null ? null : prev));
+    }
+  }, [showPlacementHover]);
 
   let previewCoords: Coordinate[] = [];
   let isPreviewValid = false;
@@ -109,7 +130,7 @@ const Board: React.FC<BoardProps> = ({
                 // Dark Mode
                 "dark:bg-ocean-900 dark:border-ocean-700 dark:shadow-black/50" 
             )}
-            onMouseLeave={() => setHoverCoord(null)}
+            onMouseLeave={showPlacementHover ? handleMouseLeave : undefined}
           >
             {/* Render Placed Ships (Player or Sunk Enemy) */}
             {ships && ships.map(ship => (
@@ -144,35 +165,23 @@ const Board: React.FC<BoardProps> = ({
                     isPlayer={isPlayer} 
                     showShip={false} 
                     isPreview={isPreview}
-                    previewValid={isPreviewValid}
-                    onClick={() => {
-                      if (isPlacementPhase && onPlaceShip) {
-                        onPlaceShip(x, y);
-                      } else if (onCellClick) {
-                        onCellClick(x, y);
-                      }
-                    }}
+                    previewValid={isPreview ? isPreviewValid : false}
+                    onClick={handleCellClick}
                     disabled={(!isPlacementPhase && isPlayer) || (!isPlacementPhase && !onCellClick)}
                   />
                 );
               })
             ))}
             
-            {/* Interactive Layer for Hover Detection */}
-            {grid.map((row, y) => 
+            {/* Interactive Layer for Hover Detection (Placement Phase Only) */}
+            {showPlacementHover && grid.map((row, y) => 
                row.map((cell, x) => (
                  <div 
                    key={`hover-${x}-${y}`}
                    className="absolute w-[10%] h-[10%] z-40 opacity-0 cursor-crosshair"
                    style={{ left: `${x * 10}%`, top: `${y * 10}%` }}
                    onMouseEnter={() => setHoverCoord({ x, y })}
-                   onClick={() => {
-                     if (isPlacementPhase && onPlaceShip) {
-                        onPlaceShip(x, y);
-                      } else if (onCellClick) {
-                        onCellClick(x, y);
-                      }
-                   }}
+                   onClick={() => handleCellClick(x, y)}
                  />
                ))
             )}
@@ -183,4 +192,4 @@ const Board: React.FC<BoardProps> = ({
   );
 };
 
-export default Board;
+export default React.memo(Board);
