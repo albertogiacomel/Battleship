@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Grid, PlacedShip, ShipConfig, Coordinate, Language } from '../types';
 import Cell from './Cell';
 import ShipGraphic from './ShipGraphic';
@@ -15,6 +15,7 @@ interface BoardProps {
   currentShipToPlace?: ShipConfig | null;
   orientation?: 'horizontal' | 'vertical';
   onPlaceShip?: (x: number, y: number) => void;
+  onRotateShip?: () => void;
   className?: string;
   title: string;
   lang?: Language;
@@ -32,31 +33,81 @@ const Board: React.FC<BoardProps> = ({
   currentShipToPlace,
   orientation = 'horizontal',
   onPlaceShip,
+  onRotateShip,
   className,
   title,
   lang = 'en'
 }) => {
-  const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null);
+  const [activeCoord, setActiveCoord] = useState<Coordinate | null>(null);
+  const [focusedCoord, setFocusedCoord] = useState<Coordinate>({ x: 0, y: 0 });
+  const cellRefs = useRef<(HTMLDivElement | null)[]>([]);
   const t = DICTIONARY[lang];
+
+  const isInteractive = Boolean((isPlacementPhase && onPlaceShip) || (!isPlacementPhase && onCellClick));
+
+  const moveFocus = (nextX: number, nextY: number) => {
+    const clampedX = Math.max(0, Math.min(9, nextX));
+    const clampedY = Math.max(0, Math.min(9, nextY));
+    setFocusedCoord({ x: clampedX, y: clampedY });
+    cellRefs.current[clampedY * 10 + clampedX]?.focus();
+  };
+
+  const handleCellKeyDown = (x: number, y: number, e: React.KeyboardEvent<HTMLDivElement>) => {
+    switch (e.key) {
+      case 'ArrowUp':
+        e.preventDefault();
+        moveFocus(x, y - 1);
+        return;
+      case 'ArrowDown':
+        e.preventDefault();
+        moveFocus(x, y + 1);
+        return;
+      case 'ArrowLeft':
+        e.preventDefault();
+        moveFocus(x - 1, y);
+        return;
+      case 'ArrowRight':
+        e.preventDefault();
+        moveFocus(x + 1, y);
+        return;
+      case 'Home':
+        e.preventDefault();
+        moveFocus(0, e.ctrlKey ? 0 : y);
+        return;
+      case 'End':
+        e.preventDefault();
+        moveFocus(9, e.ctrlKey ? 9 : y);
+        return;
+      case 'r':
+      case 'R':
+        if (isPlacementPhase && onRotateShip && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          onRotateShip();
+        }
+        return;
+      default:
+        return;
+    }
+  };
 
   let previewCoords: Coordinate[] = [];
   let isPreviewValid = false;
   let previewShip: PlacedShip | null = null;
 
-  if (isPlacementPhase && currentShipToPlace && hoverCoord) {
+  if (isPlacementPhase && currentShipToPlace && activeCoord) {
     const isValidBoundary = orientation === 'horizontal' 
-      ? hoverCoord.x + currentShipToPlace.size <= 10
-      : hoverCoord.y + currentShipToPlace.size <= 10;
+      ? activeCoord.x + currentShipToPlace.size <= 10
+      : activeCoord.y + currentShipToPlace.size <= 10;
       
     if (isValidBoundary) {
-       previewCoords = getShipCoordinates(currentShipToPlace, hoverCoord.x, hoverCoord.y, orientation as 'horizontal' | 'vertical');
+       previewCoords = getShipCoordinates(currentShipToPlace, activeCoord.x, activeCoord.y, orientation as 'horizontal' | 'vertical');
        const hasCollision = previewCoords.some(c => grid[c.y][c.x].status !== 'empty');
        isPreviewValid = !hasCollision;
 
        previewShip = {
          ...currentShipToPlace,
-         x: hoverCoord.x,
-         y: hoverCoord.y,
+         x: activeCoord.x,
+         y: activeCoord.y,
          orientation: orientation as 'horizontal' | 'vertical',
          hits: 0
        };
@@ -81,11 +132,14 @@ const Board: React.FC<BoardProps> = ({
       <div className="flex">
         {/* Row Numbers (Left Side) */}
         {/* FIX: Using grid-rows-10 and applying transparent borders/padding to match the Game Grid exactly */}
-        <div className={cn(
-          "grid grid-rows-10 gap-px pr-1 sm:pr-2 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 select-none",
-          commonContainerStyles,
-          "border-transparent" // Invisible border just for spacing
-        )}>
+        <div
+          aria-hidden="true"
+          className={cn(
+            "grid grid-rows-10 gap-px pr-1 sm:pr-2 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 select-none",
+            commonContainerStyles,
+            "border-transparent" // Invisible border just for spacing
+          )}
+        >
           {ROWS.map(r => (
             <div key={r} className="flex items-center justify-end w-3 sm:w-4">
               {r}
@@ -95,87 +149,100 @@ const Board: React.FC<BoardProps> = ({
 
         <div className="flex-1">
           {/* Column Letters (Top Side) */}
-          <div className="grid grid-cols-10 mb-0.5 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 text-center select-none px-[2px] sm:px-1">
+          <div aria-hidden="true" className="grid grid-cols-10 mb-0.5 text-[8px] sm:text-[10px] font-bold text-slate-600 dark:text-ocean-300 text-center select-none px-[2px] sm:px-1">
              {COLS.map(c => <div key={c}>{c}</div>)}
           </div>
 
           {/* The Game Grid */}
           <div 
+            role="grid"
+            aria-label={title}
             className={cn(
-                "grid grid-cols-10 gap-px relative select-none transition-colors overflow-hidden shadow-2xl",
+                "grid grid-rows-10 gap-px relative select-none transition-colors shadow-2xl",
                 commonContainerStyles, // Shared sizing logic
                 // Light Mode
                 "bg-slate-200 border-white shadow-blue-200", 
                 // Dark Mode
                 "dark:bg-ocean-900 dark:border-ocean-700 dark:shadow-black/50" 
             )}
-            onMouseLeave={() => setHoverCoord(null)}
+            onMouseLeave={() => setActiveCoord(null)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setActiveCoord(null);
+              }
+            }}
           >
-            {/* Render Placed Ships (Player or Sunk Enemy) */}
-            {ships && ships.map(ship => (
-              (isPlayer || ship.hits === ship.size) && (
-                <ShipGraphic key={ship.id} ship={ship} className={ship.hits === ship.size ? "opacity-50 grayscale" : ""} />
-              )
-            ))}
+            {/* Decorative Ship Overlays (pointer-events-none, hidden from ARIA grid tree) */}
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+              {/* Render Placed Ships (Player or Sunk Enemy) */}
+              {ships && ships.map(ship => (
+                (isPlayer || ship.hits === ship.size) && (
+                  <ShipGraphic key={ship.id} ship={ship} className={ship.hits === ship.size ? "opacity-50 grayscale" : ""} />
+                )
+              ))}
 
-            {/* Render Preview Ship (Real look, Instant Snap) */}
-            {previewShip && (
-              <ShipGraphic 
-                ship={previewShip}
-                isPreview={true} 
-                className={cn(
-                  "pointer-events-none",
-                  isPreviewValid 
-                    ? "opacity-90" // Real look, slightly transparent
-                    : "opacity-60 grayscale sepia hue-rotate-[320deg] saturate-[5] contrast-125" // Red tint for error
-                )} 
-              />
-            )}
+              {/* Render Preview Ship (Real look, Instant Snap) */}
+              {previewShip && (
+                <ShipGraphic 
+                  ship={previewShip}
+                  isPreview={true} 
+                  className={cn(
+                    "pointer-events-none",
+                    isPreviewValid 
+                      ? "opacity-90" // Real look, slightly transparent
+                      : "opacity-60 grayscale sepia hue-rotate-[320deg] saturate-[5] contrast-125" // Red tint for error
+                  )} 
+                />
+              )}
+            </div>
 
-            {/* Grid Cells */}
+            {/* Grid Rows & Cells */}
             {grid.map((row, y) => (
-              row.map((cell, x) => {
-                const isPreview = previewCoords.some(c => c.x === x && c.y === y);
-                
-                return (
-                  <Cell
-                    key={`${x}-${y}`}
-                    cell={cell}
-                    isPlayer={isPlayer} 
-                    showShip={false} 
-                    isPreview={isPreview}
-                    previewValid={isPreviewValid}
-                    onClick={() => {
-                      if (isPlacementPhase && onPlaceShip) {
-                        onPlaceShip(x, y);
-                      } else if (onCellClick) {
-                        onCellClick(x, y);
-                      }
-                    }}
-                    disabled={(!isPlacementPhase && isPlayer) || (!isPlacementPhase && !onCellClick)}
-                  />
-                );
-              })
+              <div key={y} role="row" className="grid grid-cols-10 gap-px">
+                {row.map((cell, x) => {
+                  const isPreview = previewCoords.some(c => c.x === x && c.y === y);
+                  const isFiredEnemyCell = !isPlacementPhase && !isPlayer && (cell.status === 'hit' || cell.status === 'miss' || cell.status === 'sunk');
+                  const isCellDisabled = (!isPlacementPhase && isPlayer) || (!isPlacementPhase && !onCellClick) || isFiredEnemyCell;
+                  const cellTabIndex = isInteractive && focusedCoord.x === x && focusedCoord.y === y ? 0 : -1;
+
+                  return (
+                    <Cell
+                      key={`${x}-${y}`}
+                      ref={(el) => {
+                        cellRefs.current[y * 10 + x] = el;
+                      }}
+                      cell={cell}
+                      isPlayer={isPlayer}
+                      lang={lang}
+                      showShip={false}
+                      isPreview={isPreview}
+                      previewValid={isPreviewValid}
+                      tabIndex={cellTabIndex}
+                      onMouseEnter={() => {
+                        if (isPlacementPhase) {
+                          setActiveCoord({ x, y });
+                        }
+                      }}
+                      onFocus={() => {
+                        setFocusedCoord({ x, y });
+                        if (isPlacementPhase) {
+                          setActiveCoord({ x, y });
+                        }
+                      }}
+                      onKeyDown={(e) => handleCellKeyDown(x, y, e)}
+                      onClick={() => {
+                        if (isPlacementPhase && onPlaceShip) {
+                          onPlaceShip(x, y);
+                        } else if (onCellClick) {
+                          onCellClick(x, y);
+                        }
+                      }}
+                      disabled={isCellDisabled}
+                    />
+                  );
+                })}
+              </div>
             ))}
-            
-            {/* Interactive Layer for Hover Detection */}
-            {grid.map((row, y) => 
-               row.map((cell, x) => (
-                 <div 
-                   key={`hover-${x}-${y}`}
-                   className="absolute w-[10%] h-[10%] z-40 opacity-0 cursor-crosshair"
-                   style={{ left: `${x * 10}%`, top: `${y * 10}%` }}
-                   onMouseEnter={() => setHoverCoord({ x, y })}
-                   onClick={() => {
-                     if (isPlacementPhase && onPlaceShip) {
-                        onPlaceShip(x, y);
-                      } else if (onCellClick) {
-                        onCellClick(x, y);
-                      }
-                   }}
-                 />
-               ))
-            )}
           </div>
         </div>
       </div>

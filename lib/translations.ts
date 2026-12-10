@@ -49,6 +49,14 @@ export const DICTIONARY = {
     // Board
     you: "YOU",
     enemy: "ENEMY",
+    cellStatus: {
+      sunk: "Sunk",
+      hit: "Hit",
+      ship: "Ship",
+      miss: "Miss",
+      empty: "Empty",
+      unknown: "Unknown"
+    },
 
     // Ships
     ships: {
@@ -107,6 +115,14 @@ export const DICTIONARY = {
     // Board
     you: "TU",
     enemy: "NEMICO",
+    cellStatus: {
+      sunk: "Affondata",
+      hit: "Colpita",
+      ship: "Nave",
+      miss: "Mancato",
+      empty: "Vuota",
+      unknown: "Sconosciuta"
+    },
 
     // Ships
     ships: {
