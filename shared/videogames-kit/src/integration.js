@@ -2,7 +2,7 @@ import { SettingsStore, SETTINGS_DEFAULTS } from './storage.js';
 import { getGameProfile } from './profiles.js';
 import { GameLifecycleController } from './lifecycle.js';
 import { I18n, UI_MESSAGES } from './i18n.js';
-import { AppearanceController, SettingsDialog } from './ui.js';
+import { AppearanceController, SettingsDialog, getFocusableControls } from './ui.js';
 import { FullscreenController } from './fullscreen.js';
 import { AudioManager } from './audio.js';
 import { InputManager } from './input.js';
@@ -92,10 +92,9 @@ export class GameUIController {
       const value = this.#navigation.poll(), pressed = key => value[key] && !this.#previous[key];
       if (pressed('settings')) { if (this.dialog.element.open) this.dialog.close(); else this.open(this.settingsButton); }
       if (this.dialog.element.open) {
-        const nodes = [...this.dialog.element.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter(node=>!node.closest('[hidden]'));
-        const active = document.activeElement, index = nodes.indexOf(active);
-        if (pressed('previous')) nodes[(index - 1 + nodes.length) % nodes.length]?.focus();
-        if (pressed('next')) nodes[(index + 1) % nodes.length]?.focus();
+        const nodes=getFocusableControls(this.dialog.element),active=document.activeElement,index=nodes.indexOf(active);
+        if(nodes.length&&pressed('previous'))nodes[(index-1+nodes.length)%nodes.length]?.focus();
+        if(nodes.length&&pressed('next'))nodes[(index+1)%nodes.length]?.focus();
         if ((pressed('left') || pressed('right')) && active?.tagName === 'SELECT') {
           active.selectedIndex = (active.selectedIndex + (pressed('right') ? 1 : -1) + active.options.length) % active.options.length;
           active.dispatchEvent(new Event('change', { bubbles: true }));
