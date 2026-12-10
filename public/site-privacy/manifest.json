@@ -4,19 +4,19 @@
   "site": "battleship.giacomel.info",
   "source": {
     "repository": "albertogiacomel/videogames-kit",
-    "commit": "5b7b3285fe33108cfac38b8229b72ac12cba9f21",
+    "commit": "28f69baf4c0d3fd87dcd1e4765a972518b87d09f",
     "dirty": false
   },
   "files": [
     {
       "path": "runtime.js",
-      "bytes": 25247,
-      "sha256": "6c0a846b62c12cbb31ae7db89906879540c98a43057d31cea51c232898913586"
+      "bytes": 27449,
+      "sha256": "94b11b6e3b0be12f5b4916422659195e5f5287f62e3bd5bfeca67a93d31f7a1a"
     },
     {
       "path": "site.css",
-      "bytes": 11906,
-      "sha256": "9693e4254094773606d0a7d138f3bc285700d15c74d270feffc41a86deb14a7f"
+      "bytes": 14208,
+      "sha256": "bfd8c4ed3f10629f4cc2034414ea676f8251a1cf38661fb5035a87bb57df787e"
     },
     {
       "path": "favicon.svg",
