@@ -63,9 +63,49 @@
     }
   }
 
-  let manager, config, googlePromise, opener, modalWasOpen = false, consentReady = false, started = false;
+  let manager, config, klaroPromise, googlePromise, opener, modalWasOpen = false, consentReady = false, started = false;
   const initialized = new WeakSet();
   const boundChoices = new WeakSet();
+
+  function readConsentCookie() {
+    const match = document.cookie.match(/(?:^|;\s*)giacomel_privacy_v1=([^;]+)/);
+    if (!match) return null;
+    const clearMalformed = () => {
+      document.cookie = 'giacomel_privacy_v1=; path=/; max-age=0';
+      if (production) document.cookie = 'giacomel_privacy_v1=; domain=.giacomel.info; path=/; max-age=0';
+    };
+    try {
+      const parsed = JSON.parse(decodeURIComponent(match[1]));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { clearMalformed(); return null; }
+      const result = {};
+      let hasValidKey = false;
+      for (const name of Object.keys(consent)) {
+        if (Object.prototype.hasOwnProperty.call(parsed, name)) {
+          if (typeof parsed[name] !== 'boolean') { clearMalformed(); return null; }
+          result[name] = parsed[name];
+          hasValidKey = true;
+        } else {
+          result[name] = false;
+        }
+      }
+      if (!hasValidKey) { clearMalformed(); return null; }
+      return result;
+    } catch {
+      clearMalformed();
+      return null;
+    }
+  }
+
+  function ensureSiteCss() {
+    const ownUrl = new URL('site.css', base);
+    if (document.body?.hasAttribute('data-site-shell-styled')) return;
+    if ([...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) return;
+    const own = document.createElement('link');
+    own.rel = 'stylesheet';
+    own.href = ownUrl;
+    (document.head || document.documentElement).appendChild(own);
+  }
+  ensureSiteCss();
   const theme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   const policyUrl = () => '/privacy.html?lang=' + lang() + '&theme=' + theme();
   const lang = () => document.documentElement.lang.toLowerCase().startsWith('it') ? 'it' : 'en';
@@ -97,7 +137,7 @@
     version: '1.2.0',
     get ready() { return ready; },
     hasConsent: name => consentReady && consent[name] === true,
-    open: async (source = document.activeElement) => { opener = source; await api.ready; window.klaro.show(config, true); },
+    open: async (source = document.activeElement) => { opener = source; await api.ready; await ensureKlaro(); window.klaro.show(config, true); },
     setLanguage,
     getStatus: () => ({ consentReady, liveAdsEnabled, production, consentMode: 'v2-advanced', consent: { ...consent } }),
     getConsentMode: () => ({
@@ -220,7 +260,7 @@
   }
 
   function translate() {
-    if (config) {
+    if (manager && config) {
       config.lang = lang();
       for (const language of ['it', 'en']) config.translations[language].privacyPolicyUrl = '/privacy.html?lang=' + language + '&theme=' + theme();
       if (document.querySelector('#klaro .cm-modal')) window.klaro?.show(config, true);
@@ -343,52 +383,71 @@
       purposes: { advertising: { title: t.ads, description: t.adsBody }, styling: { title: t.fonts, description: t.fontsBody }, ai: { title: t.ai, description: t.aiBody }, analytics: { title: t.analytics, description: t.analyticsBody } } };
   }
 
+  function ensureKlaro() {
+    if (manager) return Promise.resolve(manager);
+    if (klaroPromise) return klaroPromise;
+    klaroPromise = (async () => {
+      const klaroCssUrl = new URL('vendor/klaro-0.7.21/klaro.min.css', base);
+      if (![...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === klaroCssUrl.href)) {
+        const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = klaroCssUrl; document.head.appendChild(sheet);
+      }
+      config = { elementID: 'klaro', storageMethod: 'cookie', storageName: 'giacomel_privacy_v1', cookieExpiresAfterDays: 180,
+        ...(production ? { cookieDomain: '.giacomel.info' } : {}), default: false, mustConsent: false, acceptAll: false, hideDeclineAll: false, hideLearnMore: false, groupByPurpose: false, hideToggleAll: true,
+        htmlTexts: false, lang: lang(), translations: { it: translations('it'), en: translations('en') },
+        services: [ ['advertising', 'advertising', 'ads', 'adsBody'], ['google-fonts', 'styling', 'fonts', 'fontsBody'], ['google-ai', 'ai', 'ai', 'aiBody'], ['analytics', 'analytics', 'analytics', 'analyticsBody'] ].map(([name, purpose, title, body]) => ({ name, purposes: [purpose], default: false, required: false, optOut: false,
+          translations: { it: { title: text.it[title], description: text.it[body] }, en: { title: text.en[title], description: text.en[body] } }, callback: value => publish(name, value) })),
+      };
+      window.giacomelPrivacyConfig = config;
+      await loadScript('giacomel-klaro', new URL('vendor/klaro-0.7.21/klaro-no-css.js', base), { 'data-klaro-config': 'giacomelPrivacyConfig' });
+      manager = window.klaro.getManager(config);
+      const privacyRoot = document.getElementById('klaro') || window.klaro.getElement?.(config);
+      if (privacyRoot) {
+        privacyRoot.addEventListener('keydown', event => {
+          const modal = privacyRoot.querySelector('.cm-modal');
+          if (!modal) return;
+          if (event.key === 'Escape') { event.preventDefault(); modal.querySelector('button.hide')?.click(); return; }
+          if (event.key !== 'Tab') return;
+          const controls = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].filter(node => node.getBoundingClientRect().width > 0);
+          if (!controls.length) return;
+          const current = controls.indexOf(document.activeElement);
+          const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
+          event.preventDefault(); controls[next].focus();
+        });
+        new MutationObserver(() => {
+          const modal = privacyRoot.querySelector('.cm-modal');
+          const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
+          // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
+          // Keep the real native checkboxes keyboard reachable without forking Klaro.
+          if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
+          const controller = window.__gameKit?.lifecycle;
+          if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
+          if (modalWasOpen && !open) {
+            const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
+            target?.focus();
+          }
+          modalWasOpen = open;
+        }).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      }
+      return manager;
+    })().catch(error => {
+      klaroPromise = null;
+      throw error;
+    });
+    return klaroPromise;
+  }
+
   async function start() {
     if (started) return; started = true;
-    const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = new URL('vendor/klaro-0.7.21/klaro.min.css', base); document.head.appendChild(sheet);
-    const ownUrl = new URL('site.css', base);
-    if (!document.body.hasAttribute('data-site-shell-styled') && ![...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) {
-      const own = document.createElement('link'); own.rel = 'stylesheet'; own.href = ownUrl; document.head.appendChild(own);
-    }
-    config = { elementID: 'klaro', storageMethod: 'cookie', storageName: 'giacomel_privacy_v1', cookieExpiresAfterDays: 180,
-      ...(production ? { cookieDomain: '.giacomel.info' } : {}), default: false, mustConsent: false, acceptAll: false, hideDeclineAll: false, hideLearnMore: false, groupByPurpose: false, hideToggleAll: true,
-      htmlTexts: false, lang: lang(), translations: { it: translations('it'), en: translations('en') },
-      services: [ ['advertising', 'advertising', 'ads', 'adsBody'], ['google-fonts', 'styling', 'fonts', 'fontsBody'], ['google-ai', 'ai', 'ai', 'aiBody'], ['analytics', 'analytics', 'analytics', 'analyticsBody'] ].map(([name, purpose, title, body]) => ({ name, purposes: [purpose], default: false, required: false, optOut: false,
-        translations: { it: { title: text.it[title], description: text.it[body] }, en: { title: text.en[title], description: text.en[body] } }, callback: value => publish(name, value) })),
-    };
-    window.giacomelPrivacyConfig = config;
     installLinks();
-    await loadScript('giacomel-klaro', new URL('vendor/klaro-0.7.21/klaro-no-css.js', base), { 'data-klaro-config': 'giacomelPrivacyConfig' });
-    manager = window.klaro.getManager(config); consentReady = true;
-    for (const name of Object.keys(consent)) publish(name, manager.confirmed && manager.getConsent(name));
     new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'class'] });
-    const privacyRoot = document.getElementById('klaro');
-    if (privacyRoot) {
-      privacyRoot.addEventListener('keydown', event => {
-        const modal = privacyRoot.querySelector('.cm-modal');
-        if (!modal) return;
-        if (event.key === 'Escape') { event.preventDefault(); modal.querySelector('button.hide')?.click(); return; }
-        if (event.key !== 'Tab') return;
-        const controls = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].filter(node => node.getBoundingClientRect().width > 0);
-        if (!controls.length) return;
-        const current = controls.indexOf(document.activeElement);
-        const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
-        event.preventDefault(); controls[next].focus();
-      });
-      new MutationObserver(() => {
-      const modal = privacyRoot.querySelector('.cm-modal');
-      const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
-      // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
-      // Keep the real native checkboxes keyboard reachable without forking Klaro.
-      if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
-      const controller = window.__gameKit?.lifecycle;
-      if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
-      if (modalWasOpen && !open) {
-        const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
-        target?.focus();
-      }
-      modalWasOpen = open;
-    }).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    const saved = readConsentCookie();
+    if (saved || profile === 'privacy') {
+      consentReady = true;
+      for (const name of Object.keys(consent)) publish(name, saved ? saved[name] : false);
+    } else {
+      await ensureKlaro();
+      consentReady = true;
+      for (const name of Object.keys(consent)) publish(name, manager.confirmed && manager.getConsent(name));
     }
     // The host may finish restoring its saved language while Klaro is loading.
     translate();
