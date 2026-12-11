@@ -26,46 +26,51 @@
   const liveAdsEnabled = false;
   const consent = { advertising: false, 'google-fonts': false, 'google-ai': false, analytics: false };
 
-  // Google Consent Mode v2 (Advanced Mode): define dataLayer and default consent signals before tag execution
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
   if (typeof window.gtag !== 'function') window.gtag = gtag;
-  window.gtag('consent', 'default', {
-    ad_storage: 'denied',
-    analytics_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    wait_for_update: 500
-  });
+  window.gtag('consent', 'default', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });
   window.gtag('set', 'ads_data_redaction', true);
 
   function syncGoogleConsent() {
     if (typeof window.gtag !== 'function') return;
-    const adAllowed = Boolean(consent.advertising);
-    const analyticsAllowed = Boolean(consent.analytics);
-    window.gtag('consent', 'update', {
-      ad_storage: adAllowed ? 'granted' : 'denied',
-      analytics_storage: analyticsAllowed ? 'granted' : 'denied',
-      ad_user_data: adAllowed ? 'granted' : 'denied',
-      ad_personalization: adAllowed ? 'granted' : 'denied'
-    });
-    if (Array.isArray(window.dataLayer)) {
-      window.dataLayer.push({
-        event: 'klaro_consent_update',
-        consents: { ...consent },
-        consent_mode_v2: {
-          ad_storage: adAllowed ? 'granted' : 'denied',
-          analytics_storage: analyticsAllowed ? 'granted' : 'denied',
-          ad_user_data: adAllowed ? 'granted' : 'denied',
-          ad_personalization: adAllowed ? 'granted' : 'denied'
-        }
-      });
-    }
+    const ad = consent.advertising ? 'granted' : 'denied', an = consent.analytics ? 'granted' : 'denied';
+    const signals = { ad_storage: ad, analytics_storage: an, ad_user_data: ad, ad_personalization: ad };
+    window.gtag('consent', 'update', signals);
+    if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: 'klaro_consent_update', consents: { ...consent }, consent_mode_v2: signals });
   }
 
-  let manager, config, googlePromise, opener, modalWasOpen = false, consentReady = false, started = false;
-  const initialized = new WeakSet();
-  const boundChoices = new WeakSet();
+  let manager, config, klaroPromise, googlePromise, opener, modalWasOpen = false, consentReady = false, started = false;
+  const initialized = new WeakSet(), boundChoices = new WeakSet();
+
+  function readConsentCookie() {
+    const match = document.cookie.match(/(?:^|;\s*)giacomel_privacy_v1=([^;]+)/);
+    if (!match) return null;
+    const clearMalformed = () => {
+      document.cookie = 'giacomel_privacy_v1=; path=/; max-age=0';
+      if (production) document.cookie = 'giacomel_privacy_v1=; domain=.giacomel.info; path=/; max-age=0';
+    };
+    try {
+      const parsed = JSON.parse(decodeURIComponent(match[1]));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { clearMalformed(); return null; }
+      const result = {}; let hasValidKey = false;
+      for (const name of Object.keys(consent)) {
+        if (Object.prototype.hasOwnProperty.call(parsed, name)) {
+          if (typeof parsed[name] !== 'boolean') { clearMalformed(); return null; }
+          result[name] = parsed[name]; hasValidKey = true;
+        } else result[name] = false;
+      }
+      if (!hasValidKey) { clearMalformed(); return null; }
+      return result;
+    } catch { clearMalformed(); return null; }
+  }
+
+  function ensureSiteCss() {
+    const ownUrl = new URL('site.css', base);
+    if (document.body?.hasAttribute('data-site-shell-styled') || [...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) return;
+    const own = document.createElement('link'); own.rel = 'stylesheet'; own.href = ownUrl; (document.head || document.documentElement).appendChild(own);
+  }
+  ensureSiteCss();
   const theme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   const policyUrl = () => '/privacy.html?lang=' + lang() + '&theme=' + theme();
   const lang = () => document.documentElement.lang.toLowerCase().startsWith('it') ? 'it' : 'en';
@@ -97,25 +102,13 @@
     version: '1.2.0',
     get ready() { return ready; },
     hasConsent: name => consentReady && consent[name] === true,
-    open: async (source = document.activeElement) => { opener = source; await api.ready; window.klaro.show(config, true); },
+    open: async (source = document.activeElement) => { opener = source; await api.ready; await ensureKlaro(); window.klaro.show(config, true); },
     setLanguage,
     getStatus: () => ({ consentReady, liveAdsEnabled, production, consentMode: 'v2-advanced', consent: { ...consent } }),
     getConsentMode: () => ({
-      version: 'v2',
-      mode: 'advanced',
-      default: {
-        ad_storage: 'denied',
-        analytics_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-        wait_for_update: 500
-      },
-      current: {
-        ad_storage: consent.advertising ? 'granted' : 'denied',
-        analytics_storage: consent.analytics ? 'granted' : 'denied',
-        ad_user_data: consent.advertising ? 'granted' : 'denied',
-        ad_personalization: consent.advertising ? 'granted' : 'denied'
-      }
+      version: 'v2', mode: 'advanced',
+      default: { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 },
+      current: { ad_storage: consent.advertising ? 'granted' : 'denied', analytics_storage: consent.analytics ? 'granted' : 'denied', ad_user_data: consent.advertising ? 'granted' : 'denied', ad_personalization: consent.advertising ? 'granted' : 'denied' }
     }),
     // Dependency injection is used by the local regression fixture, never for live impressions.
     mountAd: (target, options = {}) => mountAd(target, options),
@@ -142,24 +135,12 @@
     const key = 'privacy' + name.split('-').map(s => s[0].toUpperCase() + s.slice(1)).join('');
     document.documentElement.dataset[key] = value ? 'allowed' : 'denied';
     window.dispatchEvent(new CustomEvent('siteprivacychange', { detail: { service: name, allowed: Boolean(value) } }));
-    if (Array.isArray(window.dataLayer)) {
-      window.dataLayer.push({
-        event: 'klaro-' + name + '-' + (value ? 'accepted' : 'declined'),
-        service: name,
-        allowed: Boolean(value)
-      });
-    }
+    if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: 'klaro-' + name + '-' + (value ? 'accepted' : 'declined'), service: name, allowed: Boolean(value) });
     if (name === 'advertising' || name === 'analytics') syncGoogleConsent();
-    if (name === 'google-fonts') {
-      for (const link of document.querySelectorAll('link[data-privacy-font-href]')) {
-        if (value) link.href = link.dataset.privacyFontHref;
-        else link.removeAttribute('href');
-      }
+    if (name === 'google-fonts') for (const link of document.querySelectorAll('link[data-privacy-font-href]')) {
+      if (value) link.href = link.dataset.privacyFontHref; else link.removeAttribute('href');
     }
-    if (name === 'advertising' && previous && !value && document.getElementById('giacomel-google-ads')) {
-      // Klaro saves the choice in the current task; reload removes already loaded provider code.
-      setTimeout(() => location.reload(), 0);
-    }
+    if (name === 'advertising' && previous && !value && document.getElementById('giacomel-google-ads')) setTimeout(() => location.reload(), 0);
     if (name === 'advertising' && value && liveAdsEnabled && production) showLiveAd();
   }
 
@@ -220,7 +201,7 @@
   }
 
   function translate() {
-    if (config) {
+    if (manager && config) {
       config.lang = lang();
       for (const language of ['it', 'en']) config.translations[language].privacyPolicyUrl = '/privacy.html?lang=' + language + '&theme=' + theme();
       if (document.querySelector('#klaro .cm-modal')) window.klaro?.show(config, true);
@@ -261,20 +242,15 @@
       if (notice.getAttribute('aria-labelledby') === 'id-cookie-title') notice.removeAttribute('aria-labelledby');
       if (notice.getAttribute('aria-label') !== text[lang()].choices) notice.setAttribute('aria-label', text[lang()].choices);
     }
-    const modal = root.querySelector('.cm-modal');
-    const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
+    const modal = root.querySelector('.cm-modal'), open = Boolean(modal && getComputedStyle(modal).display !== 'none');
     if (modal) {
-      if (modal.getAttribute('role') !== 'dialog') modal.setAttribute('role', 'dialog');
-      if (modal.getAttribute('aria-modal') !== 'true') modal.setAttribute('aria-modal', 'true');
+      const set = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
+      set(modal, 'role', 'dialog'); set(modal, 'aria-modal', 'true');
       const title = modal.querySelector('.cm-header .title');
       if (title) {
         if (title.id !== 'site-privacy-modal-title') title.id = 'site-privacy-modal-title';
-        if (title.getAttribute('role') !== 'heading') title.setAttribute('role', 'heading');
-        if (title.getAttribute('aria-level') !== '2') title.setAttribute('aria-level', '2');
-        if (modal.getAttribute('aria-labelledby') !== 'site-privacy-modal-title') modal.setAttribute('aria-labelledby', 'site-privacy-modal-title');
+        set(title, 'role', 'heading'); set(title, 'aria-level', '2'); set(modal, 'aria-labelledby', 'site-privacy-modal-title');
       }
-      // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
-      // Keep the real native checkboxes keyboard reachable without forking Klaro.
       if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
     }
     return { modal, open };
@@ -374,54 +350,69 @@
       purposes: { advertising: { title: t.ads, description: t.adsBody }, styling: { title: t.fonts, description: t.fontsBody }, ai: { title: t.ai, description: t.aiBody }, analytics: { title: t.analytics, description: t.analyticsBody } } };
   }
 
+  function ensureKlaro() {
+    if (manager) return Promise.resolve(manager);
+    if (klaroPromise) return klaroPromise;
+    klaroPromise = (async () => {
+      const klaroCssUrl = new URL('vendor/klaro-0.7.21/klaro.min.css', base);
+      if (![...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === klaroCssUrl.href)) {
+        const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = klaroCssUrl; document.head.appendChild(sheet);
+      }
+      config = { elementID: 'klaro', storageMethod: 'cookie', storageName: 'giacomel_privacy_v1', cookieExpiresAfterDays: 180,
+        ...(production ? { cookieDomain: '.giacomel.info' } : {}), default: false, mustConsent: false, acceptAll: false, hideDeclineAll: false, hideLearnMore: false, groupByPurpose: false, hideToggleAll: true,
+        htmlTexts: false, lang: lang(), translations: { it: translations('it'), en: translations('en') },
+        services: [ ['advertising', 'advertising', 'ads', 'adsBody'], ['google-fonts', 'styling', 'fonts', 'fontsBody'], ['google-ai', 'ai', 'ai', 'aiBody'], ['analytics', 'analytics', 'analytics', 'analyticsBody'] ].map(([name, purpose, title, body]) => ({ name, purposes: [purpose], default: false, required: false, optOut: false,
+          translations: { it: { title: text.it[title], description: text.it[body] }, en: { title: text.en[title], description: text.en[body] } }, callback: value => publish(name, value) })),
+      };
+      window.giacomelPrivacyConfig = config;
+      await loadScript('giacomel-klaro', new URL('vendor/klaro-0.7.21/klaro-no-css.js', base), { 'data-klaro-config': 'giacomelPrivacyConfig' });
+      manager = window.klaro.getManager(config);
+      const privacyRoot = document.getElementById('klaro') || window.klaro.getElement?.(config);
+      if (privacyRoot) {
+        privacyRoot.addEventListener('keydown', event => {
+          const modal = privacyRoot.querySelector('.cm-modal');
+          if (!modal) return;
+          if (event.key === 'Escape') { event.preventDefault(); modal.querySelector('button.hide')?.click(); return; }
+          if (event.key !== 'Tab') return;
+          const controls = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].filter(node => node.getBoundingClientRect().width > 0);
+          if (!controls.length) return;
+          const current = controls.indexOf(document.activeElement);
+          event.preventDefault(); controls[current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
+        });
+        const handlePrivacyMutation = () => {
+          const { modal, open } = syncKlaroA11y(privacyRoot);
+          const controller = window.__gameKit?.lifecycle;
+          if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
+          if (open && !modalWasOpen) {
+            const initialFocus = modal.querySelector('button.hide') || [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].find(node => node.getBoundingClientRect().width > 0);
+            if (initialFocus && !modal.contains(document.activeElement)) initialFocus.focus();
+          }
+          if (modalWasOpen && !open) {
+            const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
+            target?.focus();
+          }
+          modalWasOpen = open;
+        };
+        new MutationObserver(handlePrivacyMutation).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        handlePrivacyMutation();
+      }
+      return manager;
+    })().catch(error => { klaroPromise = null; throw error; });
+    return klaroPromise;
+  }
+
   async function start() {
     if (started) return; started = true;
-    const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = new URL('vendor/klaro-0.7.21/klaro.min.css', base); document.head.appendChild(sheet);
-    const ownUrl = new URL('site.css', base);
-    if (!document.body.hasAttribute('data-site-shell-styled') && ![...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) {
-      const own = document.createElement('link'); own.rel = 'stylesheet'; own.href = ownUrl; document.head.appendChild(own);
-    }
-    config = { elementID: 'klaro', storageMethod: 'cookie', storageName: 'giacomel_privacy_v1', cookieExpiresAfterDays: 180,
-      ...(production ? { cookieDomain: '.giacomel.info' } : {}), default: false, mustConsent: false, acceptAll: false, hideDeclineAll: false, hideLearnMore: false, groupByPurpose: false, hideToggleAll: true,
-      htmlTexts: false, lang: lang(), translations: { it: translations('it'), en: translations('en') },
-      services: [ ['advertising', 'advertising', 'ads', 'adsBody'], ['google-fonts', 'styling', 'fonts', 'fontsBody'], ['google-ai', 'ai', 'ai', 'aiBody'], ['analytics', 'analytics', 'analytics', 'analyticsBody'] ].map(([name, purpose, title, body]) => ({ name, purposes: [purpose], default: false, required: false, optOut: false,
-        translations: { it: { title: text.it[title], description: text.it[body] }, en: { title: text.en[title], description: text.en[body] } }, callback: value => publish(name, value) })),
-    };
-    window.giacomelPrivacyConfig = config;
     installLinks();
-    await loadScript('giacomel-klaro', new URL('vendor/klaro-0.7.21/klaro-no-css.js', base), { 'data-klaro-config': 'giacomelPrivacyConfig' });
-    manager = window.klaro.getManager(config); consentReady = true;
-    for (const name of Object.keys(consent)) publish(name, manager.confirmed && manager.getConsent(name));
     new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'class'] });
-    const privacyRoot = document.getElementById('klaro');
-    if (privacyRoot) {
-      privacyRoot.addEventListener('keydown', event => {
-        const modal = privacyRoot.querySelector('.cm-modal');
-        if (!modal) return;
-        if (event.key === 'Escape') { event.preventDefault(); modal.querySelector('button.hide')?.click(); return; }
-        if (event.key !== 'Tab') return;
-        const controls = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].filter(node => node.getBoundingClientRect().width > 0);
-        if (!controls.length) return;
-        const current = controls.indexOf(document.activeElement);
-        const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
-        event.preventDefault(); controls[next].focus();
-      });
-      const handlePrivacyMutation = () => {
-      const { modal, open } = syncKlaroA11y(privacyRoot);
-      const controller = window.__gameKit?.lifecycle;
-      if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
-      if (open && !modalWasOpen) {
-        const initialFocus = modal.querySelector('button.hide') || [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].find(node => node.getBoundingClientRect().width > 0);
-        if (initialFocus && !modal.contains(document.activeElement)) initialFocus.focus();
-      }
-      if (modalWasOpen && !open) {
-        const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
-        target?.focus();
-      }
-      modalWasOpen = open;
-    };
-      new MutationObserver(handlePrivacyMutation).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
-      handlePrivacyMutation();
+    const saved = readConsentCookie();
+    if (saved || profile === 'privacy') {
+      consentReady = true;
+      for (const name of Object.keys(consent)) publish(name, saved ? saved[name] : false);
+    } else {
+      await ensureKlaro();
+      consentReady = true;
+      for (const name of Object.keys(consent)) publish(name, manager.confirmed && manager.getConsent(name));
     }
     // The host may finish restoring its saved language while Klaro is loading.
     translate();
