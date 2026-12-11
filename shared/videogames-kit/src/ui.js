@@ -1,5 +1,10 @@
 import { I18n, UI_MESSAGES } from './i18n.js';
 
+export function getFocusableControls(root){
+  if(!root)return [];
+  return [...root.querySelectorAll('a[href],button:not(:disabled),select:not(:disabled),input:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(e=>!e.closest('[hidden],[inert]')&&(e.checkVisibility?e.checkVisibility({visibilityProperty:true}):true));
+}
+
 /** Scoped appearance; cleanup restores the original host attributes. */
 export class AppearanceController {
   #root; #settings; #media; #off; #previous;
@@ -71,7 +76,8 @@ export class SettingsDialog {
     this.#dialog.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&!this.#confirmation.hidden){event.preventDefault();this.#confirmation.hidden=true;this.#reset.focus();return;}
       if(event.key!=='Tab')return;
-      const controls=[...this.#dialog.querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled)')].filter(e=>!e.closest('[hidden]'));
+      const controls=getFocusableControls(this.#dialog);
+      if(!controls.length)return;
       const first=controls[0],last=controls.at(-1),active=document.activeElement;
       if(event.shiftKey&&active===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&active===last){event.preventDefault();first.focus();}
     });

@@ -10,13 +10,13 @@
   "files": [
     {
       "path": "runtime.js",
-      "bytes": 27320,
-      "sha256": "51d6776bd4959221d7f6cce15b5223da5892a32be861c47b69d5529808ea0959"
+      "bytes": 28158,
+      "sha256": "6b9c5ca9f3083718839a2d90e15ee6d9a196a2c9df776e33c65d374c43510c9f"
     },
     {
       "path": "site.css",
-      "bytes": 15830,
-      "sha256": "31e5de9725d3940cde31ba48769bdc2bfca7c281e045f1fd846f27634f6d43be"
+      "bytes": 17653,
+      "sha256": "56bcbf7e1c2c1d073f6f0c1b92a9773b76b75220c59a63592fed2f048516a1fe"
     },
     {
       "path": "favicon.svg",

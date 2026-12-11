@@ -26,46 +26,22 @@
   const liveAdsEnabled = false;
   const consent = { advertising: false, 'google-fonts': false, 'google-ai': false, analytics: false };
 
-  // Google Consent Mode v2 (Advanced Mode): define dataLayer and default consent signals before tag execution
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
   if (typeof window.gtag !== 'function') window.gtag = gtag;
-  window.gtag('consent', 'default', {
-    ad_storage: 'denied',
-    analytics_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    wait_for_update: 500
-  });
+  window.gtag('consent', 'default', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });
   window.gtag('set', 'ads_data_redaction', true);
 
   function syncGoogleConsent() {
     if (typeof window.gtag !== 'function') return;
-    const adAllowed = Boolean(consent.advertising);
-    const analyticsAllowed = Boolean(consent.analytics);
-    window.gtag('consent', 'update', {
-      ad_storage: adAllowed ? 'granted' : 'denied',
-      analytics_storage: analyticsAllowed ? 'granted' : 'denied',
-      ad_user_data: adAllowed ? 'granted' : 'denied',
-      ad_personalization: adAllowed ? 'granted' : 'denied'
-    });
-    if (Array.isArray(window.dataLayer)) {
-      window.dataLayer.push({
-        event: 'klaro_consent_update',
-        consents: { ...consent },
-        consent_mode_v2: {
-          ad_storage: adAllowed ? 'granted' : 'denied',
-          analytics_storage: analyticsAllowed ? 'granted' : 'denied',
-          ad_user_data: adAllowed ? 'granted' : 'denied',
-          ad_personalization: adAllowed ? 'granted' : 'denied'
-        }
-      });
-    }
+    const ad = consent.advertising ? 'granted' : 'denied', an = consent.analytics ? 'granted' : 'denied';
+    const signals = { ad_storage: ad, analytics_storage: an, ad_user_data: ad, ad_personalization: ad };
+    window.gtag('consent', 'update', signals);
+    if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: 'klaro_consent_update', consents: { ...consent }, consent_mode_v2: signals });
   }
 
   let manager, config, klaroPromise, googlePromise, opener, modalWasOpen = false, consentReady = false, started = false;
-  const initialized = new WeakSet();
-  const boundChoices = new WeakSet();
+  const initialized = new WeakSet(), boundChoices = new WeakSet();
 
   function readConsentCookie() {
     const match = document.cookie.match(/(?:^|;\s*)giacomel_privacy_v1=([^;]+)/);
@@ -77,33 +53,22 @@
     try {
       const parsed = JSON.parse(decodeURIComponent(match[1]));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { clearMalformed(); return null; }
-      const result = {};
-      let hasValidKey = false;
+      const result = {}; let hasValidKey = false;
       for (const name of Object.keys(consent)) {
         if (Object.prototype.hasOwnProperty.call(parsed, name)) {
           if (typeof parsed[name] !== 'boolean') { clearMalformed(); return null; }
-          result[name] = parsed[name];
-          hasValidKey = true;
-        } else {
-          result[name] = false;
-        }
+          result[name] = parsed[name]; hasValidKey = true;
+        } else result[name] = false;
       }
       if (!hasValidKey) { clearMalformed(); return null; }
       return result;
-    } catch {
-      clearMalformed();
-      return null;
-    }
+    } catch { clearMalformed(); return null; }
   }
 
   function ensureSiteCss() {
     const ownUrl = new URL('site.css', base);
-    if (document.body?.hasAttribute('data-site-shell-styled')) return;
-    if ([...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) return;
-    const own = document.createElement('link');
-    own.rel = 'stylesheet';
-    own.href = ownUrl;
-    (document.head || document.documentElement).appendChild(own);
+    if (document.body?.hasAttribute('data-site-shell-styled') || [...document.querySelectorAll('link[rel=stylesheet]')].some(link => link.href === ownUrl.href)) return;
+    const own = document.createElement('link'); own.rel = 'stylesheet'; own.href = ownUrl; (document.head || document.documentElement).appendChild(own);
   }
   ensureSiteCss();
   const theme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
@@ -112,7 +77,7 @@
   const text = {
     it: {
       privacy: 'Privacy', choices: 'Preferenze privacy', ad: 'Pubblicità',
-      home: 'Torna alla homepage', navigation: 'Navigazione Giacomel.info', languages: 'Lingua',
+      home: 'Torna alla homepage', navigation: 'Navigazione Giacomel.info', headerNavigation: 'Navigazione superiore Giacomel.info', footerNavigation: 'Navigazione piè di pagina Giacomel.info', languages: 'Lingua',
       notice: 'Scegli se attivare servizi facoltativi. Puoi continuare senza: i progressi restano salvati.',
       description: 'Scegli solo ciò che ti serve. Per i minori decide un genitore o tutore; il pannello non verifica età o identità.',
       decline: 'Rifiuta facoltativi', accept: 'Salva scelte', save: 'Salva scelte',
@@ -123,7 +88,7 @@
     },
     en: {
       privacy: 'Privacy', choices: 'Privacy preferences', ad: 'Advertisement',
-      home: 'Back to homepage', navigation: 'Giacomel.info navigation', languages: 'Language',
+      home: 'Back to homepage', navigation: 'Giacomel.info navigation', headerNavigation: 'Giacomel.info header navigation', footerNavigation: 'Giacomel.info footer navigation', languages: 'Language',
       notice: 'Choose whether to enable optional services. You can continue without them; saved progress stays.',
       description: 'Choose only what you need. A parent or guardian decides for children; this panel does not verify age or identity.',
       decline: 'Decline optional', accept: 'Save choices', save: 'Save choices',
@@ -141,21 +106,9 @@
     setLanguage,
     getStatus: () => ({ consentReady, liveAdsEnabled, production, consentMode: 'v2-advanced', consent: { ...consent } }),
     getConsentMode: () => ({
-      version: 'v2',
-      mode: 'advanced',
-      default: {
-        ad_storage: 'denied',
-        analytics_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-        wait_for_update: 500
-      },
-      current: {
-        ad_storage: consent.advertising ? 'granted' : 'denied',
-        analytics_storage: consent.analytics ? 'granted' : 'denied',
-        ad_user_data: consent.advertising ? 'granted' : 'denied',
-        ad_personalization: consent.advertising ? 'granted' : 'denied'
-      }
+      version: 'v2', mode: 'advanced',
+      default: { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 },
+      current: { ad_storage: consent.advertising ? 'granted' : 'denied', analytics_storage: consent.analytics ? 'granted' : 'denied', ad_user_data: consent.advertising ? 'granted' : 'denied', ad_personalization: consent.advertising ? 'granted' : 'denied' }
     }),
     // Dependency injection is used by the local regression fixture, never for live impressions.
     mountAd: (target, options = {}) => mountAd(target, options),
@@ -182,24 +135,12 @@
     const key = 'privacy' + name.split('-').map(s => s[0].toUpperCase() + s.slice(1)).join('');
     document.documentElement.dataset[key] = value ? 'allowed' : 'denied';
     window.dispatchEvent(new CustomEvent('siteprivacychange', { detail: { service: name, allowed: Boolean(value) } }));
-    if (Array.isArray(window.dataLayer)) {
-      window.dataLayer.push({
-        event: 'klaro-' + name + '-' + (value ? 'accepted' : 'declined'),
-        service: name,
-        allowed: Boolean(value)
-      });
-    }
+    if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: 'klaro-' + name + '-' + (value ? 'accepted' : 'declined'), service: name, allowed: Boolean(value) });
     if (name === 'advertising' || name === 'analytics') syncGoogleConsent();
-    if (name === 'google-fonts') {
-      for (const link of document.querySelectorAll('link[data-privacy-font-href]')) {
-        if (value) link.href = link.dataset.privacyFontHref;
-        else link.removeAttribute('href');
-      }
+    if (name === 'google-fonts') for (const link of document.querySelectorAll('link[data-privacy-font-href]')) {
+      if (value) link.href = link.dataset.privacyFontHref; else link.removeAttribute('href');
     }
-    if (name === 'advertising' && previous && !value && document.getElementById('giacomel-google-ads')) {
-      // Klaro saves the choice in the current task; reload removes already loaded provider code.
-      setTimeout(() => location.reload(), 0);
-    }
+    if (name === 'advertising' && previous && !value && document.getElementById('giacomel-google-ads')) setTimeout(() => location.reload(), 0);
     if (name === 'advertising' && value && liveAdsEnabled && production) showLiveAd();
   }
 
@@ -272,7 +213,11 @@
       const visible = (link.textContent || '').replace(/\s+/gu, ' ').trim();
       link.setAttribute('aria-label', visible ? visible + ' — ' + text[lang()].home : text[lang()].home);
     }
-    for (const nav of document.querySelectorAll('[data-site-nav]')) nav.setAttribute('aria-label', text[lang()].navigation);
+    for (const nav of document.querySelectorAll('[data-site-nav]')) {
+      const kind = nav.dataset.siteNav;
+      const isHeader = kind === 'header' || (kind !== 'footer' && Boolean(nav.closest('[data-site-header], header')));
+      nav.setAttribute('aria-label', isHeader ? text[lang()].headerNavigation : text[lang()].footerNavigation);
+    }
     for (const group of document.querySelectorAll('[data-site-languages]')) group.setAttribute('aria-label', text[lang()].languages);
     for (const button of document.querySelectorAll('[data-site-language]')) {
       const code = (button.dataset.siteLanguage || '').toUpperCase();
@@ -287,6 +232,28 @@
     if (policyTitle) document.title = policyTitle.textContent + ' — Giacomel.info';
     for (const label of document.querySelectorAll('.site-ad-label')) label.textContent = text[lang()].ad;
     for (const aside of document.querySelectorAll('[data-site-ad]')) aside.setAttribute('aria-label', text[lang()].ad);
+    syncKlaroA11y();
+  }
+
+  function syncKlaroA11y(root = document.getElementById('klaro')) {
+    if (!root) return { modal: null, open: false };
+    const notice = root.querySelector('.cookie-notice');
+    if (notice && !document.getElementById('id-cookie-title')) {
+      if (notice.getAttribute('aria-labelledby') === 'id-cookie-title') notice.removeAttribute('aria-labelledby');
+      if (notice.getAttribute('aria-label') !== text[lang()].choices) notice.setAttribute('aria-label', text[lang()].choices);
+    }
+    const modal = root.querySelector('.cm-modal'), open = Boolean(modal && getComputedStyle(modal).display !== 'none');
+    if (modal) {
+      const set = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
+      set(modal, 'role', 'dialog'); set(modal, 'aria-modal', 'true');
+      const title = modal.querySelector('.cm-header .title');
+      if (title) {
+        if (title.id !== 'site-privacy-modal-title') title.id = 'site-privacy-modal-title';
+        set(title, 'role', 'heading'); set(title, 'aria-level', '2'); set(modal, 'aria-labelledby', 'site-privacy-modal-title');
+      }
+      if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
+    }
+    return { modal, open };
   }
 
   function makeChoices() {
@@ -338,7 +305,7 @@
     let header = document.querySelector('[data-site-header]');
     if (!header) {
     header = document.createElement('header'); header.className = 'site-header'; header.dataset.siteHeader = '';
-    const nav = document.createElement('nav'); nav.className = 'site-shell-inner'; nav.dataset.siteNav = '';
+    const nav = document.createElement('nav'); nav.className = 'site-shell-inner'; nav.dataset.siteNav = 'header';
     const languages = document.createElement('div'); languages.className = 'site-languages'; languages.setAttribute('role', 'group'); languages.dataset.siteLanguages = '';
     for (const language of ['it', 'en']) {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.siteLanguage = language; button.lang = language; button.textContent = language.toUpperCase();
@@ -350,7 +317,7 @@
     let footer = document.querySelector('[data-site-footer]');
     if (!footer) {
     footer = document.createElement('footer'); footer.className = 'site-footer'; footer.dataset.siteFooter = '';
-    const inner = document.createElement('nav'); inner.className = 'site-shell-inner'; inner.dataset.siteNav = ''; inner.append(homeLink(true), makeChoices()); footer.appendChild(inner); document.body.appendChild(footer);
+    const inner = document.createElement('nav'); inner.className = 'site-shell-inner'; inner.dataset.siteNav = 'footer'; inner.append(homeLink(true), makeChoices()); footer.appendChild(inner); document.body.appendChild(footer);
     } else for (const button of footer.querySelectorAll('[data-site-privacy-open]')) bindChoices(button);
     translate();
     let attached = false;
@@ -410,29 +377,27 @@
           const controls = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].filter(node => node.getBoundingClientRect().width > 0);
           if (!controls.length) return;
           const current = controls.indexOf(document.activeElement);
-          const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
-          event.preventDefault(); controls[next].focus();
+          event.preventDefault(); controls[current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
         });
-        new MutationObserver(() => {
-          const modal = privacyRoot.querySelector('.cm-modal');
-          const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
-          // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
-          // Keep the real native checkboxes keyboard reachable without forking Klaro.
-          if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
+        const handlePrivacyMutation = () => {
+          const { modal, open } = syncKlaroA11y(privacyRoot);
           const controller = window.__gameKit?.lifecycle;
           if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
+          if (open && !modalWasOpen) {
+            const initialFocus = modal.querySelector('button.hide') || [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].find(node => node.getBoundingClientRect().width > 0);
+            if (initialFocus && !modal.contains(document.activeElement)) initialFocus.focus();
+          }
           if (modalWasOpen && !open) {
             const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
             target?.focus();
           }
           modalWasOpen = open;
-        }).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        };
+        new MutationObserver(handlePrivacyMutation).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        handlePrivacyMutation();
       }
       return manager;
-    })().catch(error => {
-      klaroPromise = null;
-      throw error;
-    });
+    })().catch(error => { klaroPromise = null; throw error; });
     return klaroPromise;
   }
 
