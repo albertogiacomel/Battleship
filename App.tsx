@@ -8,10 +8,13 @@ import {
   isValidPlacement, 
   placeShip, 
   calculateAIMove,
-  getShipCoordinates
+  getShipCoordinates,
+  updateGridCells,
+  applyShipHit
 } from './lib/gameLogic';
 import { 
   GameState, 
+  Grid,
   PlayerType, 
   PlacedShip, 
   Coordinate,
@@ -59,6 +62,25 @@ const App: React.FC = () => {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
   const [setupShips, setSetupShips] = useState<PlacedShip[]>([]);
   const [setupGrid, setSetupGrid] = useState(createEmptyGrid());
+
+  const actionStateRef = useRef({
+    gameState,
+    currentShipIndex,
+    orientation,
+    setupShips,
+    setupGrid,
+    t,
+    soundEnabled,
+  });
+  actionStateRef.current = {
+    gameState,
+    currentShipIndex,
+    orientation,
+    setupShips,
+    setupGrid,
+    t,
+    soundEnabled,
+  };
 
   // --- Persistence & Initialization ---
   
@@ -146,18 +168,19 @@ const App: React.FC = () => {
     playSfx('click');
   }, [soundEnabled]);
 
-  const handlePlaceShip = (x: number, y: number) => {
-    if (currentShipIndex >= SHIPS.length) return;
-    const shipConfig = SHIPS[currentShipIndex];
+  const handlePlaceShip = useCallback((x: number, y: number) => {
+    const { currentShipIndex: shipIdx, orientation: shipOrientation, setupShips: placedShips, setupGrid: currentSetupGrid, soundEnabled: isSoundOn } = actionStateRef.current;
+    if (shipIdx >= SHIPS.length) return;
+    const shipConfig = SHIPS[shipIdx];
     
-    if (isValidPlacement(shipConfig, x, y, orientation, setupShips)) {
-      const newShip: PlacedShip = { ...shipConfig, x, y, orientation, hits: 0 };
-      setSetupShips([...setupShips, newShip]);
-      setSetupGrid(placeShip(setupGrid, newShip));
+    if (isValidPlacement(shipConfig, x, y, shipOrientation, placedShips)) {
+      const newShip: PlacedShip = { ...shipConfig, x, y, orientation: shipOrientation, hits: 0 };
+      setSetupShips([...placedShips, newShip]);
+      setSetupGrid(placeShip(currentSetupGrid, newShip));
       setCurrentShipIndex(prev => prev + 1);
-      playSfx('click');
+      if (isSoundOn) playGameSound('click');
     }
-  };
+  }, []);
 
   const handleReset = (force = false) => {
     if (!force && gameState.phase === 'playing') {
@@ -197,49 +220,49 @@ const App: React.FC = () => {
     playSfx('start');
   };
 
-  const handleHumanFire = (x: number, y: number) => {
-    if (gameState.phase !== 'playing' || gameState.turn !== 'human') return;
+  const handleHumanFire = useCallback((x: number, y: number) => {
+    const { gameState: currentGameState, t: currentT, soundEnabled: isSoundOn } = actionStateRef.current;
+    if (currentGameState.phase !== 'playing' || currentGameState.turn !== 'human') return;
 
-    const targetCell = gameState.aiGrid[y][x];
+    const targetCell = currentGameState.aiGrid[y][x];
     if (['hit', 'miss', 'sunk'].includes(targetCell.status)) return;
 
     const isHit = targetCell.status === 'ship';
-    let newStatus: 'hit' | 'miss' = isHit ? 'hit' : 'miss';
-    
     const coord = getCoordinateString(x, y);
-    let resultStr = isHit ? t.hit : t.miss;
+    let resultStr = isHit ? currentT.hit : currentT.miss;
     
     let winner: PlayerType | null = null;
-    let nextTurn: PlayerType = isHit ? 'human' : 'ai'; 
+    const nextTurn: PlayerType = isHit ? 'human' : 'ai';
 
-    const newAiGrid = gameState.aiGrid.map(row => row.map(c => ({...c})));
-    let newAiShips = gameState.aiShips.map(s => ({...s}));
-
-    newAiGrid[y][x].status = newStatus;
+    let newAiGrid: Grid;
+    let newAiShips = currentGameState.aiShips;
 
     if (isHit) {
-      playSfx('hit');
-      const shipIndex = newAiShips.findIndex(s => s.id === targetCell.shipId);
-      if (shipIndex !== -1) {
-        newAiShips[shipIndex].hits += 1;
-        
-        if (newAiShips[shipIndex].hits === newAiShips[shipIndex].size) {
-          const shipId = newAiShips[shipIndex].id;
-          const shipName = t.ships[shipId as keyof typeof t.ships] || newAiShips[shipIndex].name;
-          resultStr = t.sunk(shipName); 
-          playSfx('sunk');
-          
-          const coords = getShipCoordinates(newAiShips[shipIndex], newAiShips[shipIndex].x, newAiShips[shipIndex].y, newAiShips[shipIndex].orientation);
-          coords.forEach(c => newAiGrid[c.y][c.x].status = 'sunk');
+      if (isSoundOn) playGameSound('hit');
+      const { ships: updatedShips, hitShip } = applyShipHit(currentGameState.aiShips, targetCell.shipId);
+      newAiShips = updatedShips;
 
-          if (newAiShips.every(s => s.hits === s.size)) {
-            winner = 'human';
-            confetti({ particleCount: 200, spread: 100, origin: { y: 0.6 } });
-          }
+      if (hitShip && hitShip.hits === hitShip.size) {
+        const shipName = currentT.ships[hitShip.id as keyof typeof currentT.ships] || hitShip.name;
+        resultStr = currentT.sunk(shipName);
+        if (isSoundOn) playGameSound('sunk');
+
+        const coords = getShipCoordinates(hitShip, hitShip.x, hitShip.y, hitShip.orientation);
+        newAiGrid = updateGridCells(
+          currentGameState.aiGrid,
+          coords.map(c => ({ x: c.x, y: c.y, status: 'sunk' as const }))
+        );
+
+        if (newAiShips.every(s => s.hits === s.size)) {
+          winner = 'human';
+          confetti({ particleCount: 200, spread: 100, origin: { y: 0.6 } });
         }
+      } else {
+        newAiGrid = updateGridCells(currentGameState.aiGrid, [{ x, y, status: 'hit' }]);
       }
     } else {
-      playSfx('miss');
+      if (isSoundOn) playGameSound('miss');
+      newAiGrid = updateGridCells(currentGameState.aiGrid, [{ x, y, status: 'miss' }]);
     }
 
     const logMessage = `COM: ${coord} >> ${resultStr}`;
@@ -249,11 +272,11 @@ const App: React.FC = () => {
       aiGrid: newAiGrid,
       aiShips: newAiShips,
       turn: winner ? 'human' : nextTurn,
-      logs: winner ? [t.victory, logMessage, ...prev.logs] : [logMessage, ...prev.logs],
+      logs: winner ? [currentT.victory, logMessage, ...prev.logs] : [logMessage, ...prev.logs],
       winner: winner,
       phase: winner ? 'gameover' : 'playing'
     }));
-  };
+  }, []);
 
   const handleAITurn = useCallback(async () => {
     const { humanGrid, humanShips } = gameState;
@@ -285,42 +308,41 @@ const App: React.FC = () => {
     
     const targetCell = humanGrid[target.y][target.x];
     const isHit = targetCell.status === 'ship';
-    let newStatus: 'hit' | 'miss' = isHit ? 'hit' : 'miss';
     
     const coord = getCoordinateString(target.x, target.y);
     let resultStr = isHit ? t.enemyHit : t.enemyMiss;
 
     let winner: PlayerType | null = null;
-    let nextTurn: PlayerType = isHit ? 'ai' : 'human';
+    const nextTurn: PlayerType = isHit ? 'ai' : 'human';
 
-    const newHumanGrid = humanGrid.map(row => row.map(c => ({...c})));
-    let newHumanShips = humanShips.map(s => ({...s}));
-
-    newHumanGrid[target.y][target.x].status = newStatus;
+    let newHumanGrid: Grid;
+    let newHumanShips = humanShips;
 
     if (isHit) {
       playSfx('hit');
-      
-      const shipIndex = newHumanShips.findIndex(s => s.id === targetCell.shipId);
-      if (shipIndex !== -1) {
-        newHumanShips[shipIndex].hits += 1;
-        
-        if (newHumanShips[shipIndex].hits === newHumanShips[shipIndex].size) {
-          const shipId = newHumanShips[shipIndex].id;
-          const shipName = t.ships[shipId as keyof typeof t.ships] || newHumanShips[shipIndex].name;
-          resultStr = t.enemySunk(shipName); 
-          playSfx('sunk');
-          
-           const coords = getShipCoordinates(newHumanShips[shipIndex], newHumanShips[shipIndex].x, newHumanShips[shipIndex].y, newHumanShips[shipIndex].orientation);
-           coords.forEach(c => newHumanGrid[c.y][c.x].status = 'sunk');
+      const { ships: updatedShips, hitShip } = applyShipHit(humanShips, targetCell.shipId);
+      newHumanShips = updatedShips;
 
-           if (newHumanShips.every(s => s.hits === s.size)) {
-             winner = 'ai';
-           }
+      if (hitShip && hitShip.hits === hitShip.size) {
+        const shipName = t.ships[hitShip.id as keyof typeof t.ships] || hitShip.name;
+        resultStr = t.enemySunk(shipName);
+        playSfx('sunk');
+
+        const coords = getShipCoordinates(hitShip, hitShip.x, hitShip.y, hitShip.orientation);
+        newHumanGrid = updateGridCells(
+          humanGrid,
+          coords.map(c => ({ x: c.x, y: c.y, status: 'sunk' as const }))
+        );
+
+        if (newHumanShips.every(s => s.hits === s.size)) {
+          winner = 'ai';
         }
+      } else {
+        newHumanGrid = updateGridCells(humanGrid, [{ x: target.x, y: target.y, status: 'hit' }]);
       }
     } else {
       playSfx('miss');
+      newHumanGrid = updateGridCells(humanGrid, [{ x: target.x, y: target.y, status: 'miss' }]);
     }
 
     const logMessage = `CPU: ${coord} >> ${resultStr}`;

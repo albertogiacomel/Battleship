@@ -6,7 +6,7 @@ import { DICTIONARY } from '../lib/translations';
 
 interface CellProps {
   cell: CellData;
-  onClick?: () => void;
+  onClick?: (x: number, y: number) => void;
   showShip?: boolean;
   disabled?: boolean;
   isPreview?: boolean;
@@ -15,9 +15,9 @@ interface CellProps {
   isPlayer?: boolean; // Added to determine fog visibility
   lang?: Language;
   tabIndex?: number;
-  onFocus?: React.FocusEventHandler<HTMLDivElement>;
-  onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
-  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+  onFocus?: (x: number, y: number) => void;
+  onMouseEnter?: (x: number, y: number) => void;
+  onKeyDown?: (x: number, y: number, e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
 const Cell = React.forwardRef<HTMLDivElement, CellProps>(({ 
@@ -45,14 +45,28 @@ const Cell = React.forwardRef<HTMLDivElement, CellProps>(({
   const hasVisibleShip = (isPlayer && isShip) || isSunk || (isHit && !isPlayer && cell.shipId);
   const showWater = !isFoggy && !hasVisibleShip;
 
+  const handleClick = () => {
+    if (!disabled && onClick) {
+      onClick(cell.x, cell.y);
+    }
+  };
+
+  const handleFocus = () => {
+    onFocus?.(cell.x, cell.y);
+  };
+
+  const handleMouseEnter = () => {
+    onMouseEnter?.(cell.x, cell.y);
+  };
+
   // Accessibility helpers
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!disabled && onClick && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      onClick();
+      onClick(cell.x, cell.y);
       return;
     }
-    onKeyDown?.(e);
+    onKeyDown?.(cell.x, cell.y, e);
   };
 
   const colLabel = String.fromCharCode(65 + cell.x); // A, B, C...
@@ -69,9 +83,9 @@ const Cell = React.forwardRef<HTMLDivElement, CellProps>(({
       tabIndex={tabIndex ?? (!disabled ? 0 : -1)}
       aria-label={`${colLabel}${rowLabel}, ${statusLabel}`}
       aria-disabled={disabled}
-      onClick={!disabled ? onClick : undefined}
-      onFocus={onFocus}
-      onMouseEnter={onMouseEnter}
+      onClick={!disabled ? handleClick : undefined}
+      onFocus={onFocus ? handleFocus : undefined}
+      onMouseEnter={onMouseEnter ? handleMouseEnter : undefined}
       onKeyDown={handleKeyDown}
       className={cn(
         "board-cell relative w-full h-full aspect-square border border-white/5 flex items-center justify-center transition-all duration-200 overflow-hidden outline-none",

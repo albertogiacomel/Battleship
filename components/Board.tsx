@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { Grid, PlacedShip, ShipConfig, Coordinate, Language } from '../types';
 import Cell from './Cell';
 import ShipGraphic from './ShipGraphic';
@@ -41,18 +41,63 @@ const Board: React.FC<BoardProps> = ({
   const [activeCoord, setActiveCoord] = useState<Coordinate | null>(null);
   const [focusedCoord, setFocusedCoord] = useState<Coordinate>({ x: 0, y: 0 });
   const cellRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const cellRefCallbacks = useMemo(
+    () =>
+      Array.from({ length: 100 }, (_, index) => (el: HTMLDivElement | null) => {
+        cellRefs.current[index] = el;
+      }),
+    []
+  );
   const t = DICTIONARY[lang];
+  const showPlacementHover = Boolean(isPlacementPhase && currentShipToPlace);
+
+  useEffect(() => {
+    if (!showPlacementHover && activeCoord !== null) {
+      setActiveCoord(null);
+    }
+  }, [showPlacementHover, activeCoord]);
+
+  const handleCellClick = useCallback((x: number, y: number) => {
+    if (isPlacementPhase && onPlaceShip) {
+      onPlaceShip(x, y);
+    } else if (onCellClick) {
+      onCellClick(x, y);
+    }
+  }, [isPlacementPhase, onPlaceShip, onCellClick]);
+
+  const handleCellMouseEnter = useCallback((x: number, y: number) => {
+    setActiveCoord(prev => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }, []);
+
+  const handleCellFocus = useCallback((x: number, y: number) => {
+    setFocusedCoord(prev => (prev.x === x && prev.y === y ? prev : { x, y }));
+    if (showPlacementHover) {
+      setActiveCoord(prev => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+    }
+  }, [showPlacementHover]);
+
+  const handleMouseLeave = useCallback(() => {
+    if (showPlacementHover) {
+      setActiveCoord(prev => (prev !== null ? null : prev));
+    }
+  }, [showPlacementHover]);
+
+  const handleBlur = useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    if (showPlacementHover && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setActiveCoord(prev => (prev !== null ? null : prev));
+    }
+  }, [showPlacementHover]);
 
   const isInteractive = Boolean((isPlacementPhase && onPlaceShip) || (!isPlacementPhase && onCellClick));
 
-  const moveFocus = (nextX: number, nextY: number) => {
+  const moveFocus = useCallback((nextX: number, nextY: number) => {
     const clampedX = Math.max(0, Math.min(9, nextX));
     const clampedY = Math.max(0, Math.min(9, nextY));
-    setFocusedCoord({ x: clampedX, y: clampedY });
+    setFocusedCoord(prev => (prev.x === clampedX && prev.y === clampedY ? prev : { x: clampedX, y: clampedY }));
     cellRefs.current[clampedY * 10 + clampedX]?.focus();
-  };
+  }, []);
 
-  const handleCellKeyDown = (x: number, y: number, e: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleCellKeyDown = useCallback((x: number, y: number, e: React.KeyboardEvent<HTMLDivElement>) => {
     switch (e.key) {
       case 'ArrowUp':
         e.preventDefault();
@@ -88,7 +133,7 @@ const Board: React.FC<BoardProps> = ({
       default:
         return;
     }
-  };
+  }, [moveFocus, isPlacementPhase, onRotateShip]);
 
   let previewCoords: Coordinate[] = [];
   let isPreviewValid = false;
@@ -165,12 +210,8 @@ const Board: React.FC<BoardProps> = ({
                 // Dark Mode
                 "dark:bg-ocean-900 dark:border-ocean-700 dark:shadow-black/50" 
             )}
-            onMouseLeave={() => setActiveCoord(null)}
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setActiveCoord(null);
-              }
-            }}
+            onMouseLeave={showPlacementHover ? handleMouseLeave : undefined}
+            onBlur={showPlacementHover ? handleBlur : undefined}
           >
             {/* Decorative Ship Overlays (pointer-events-none, hidden from ARIA grid tree) */}
             <div className="pointer-events-none absolute inset-0" aria-hidden="true">
@@ -208,35 +249,18 @@ const Board: React.FC<BoardProps> = ({
                   return (
                     <Cell
                       key={`${x}-${y}`}
-                      ref={(el) => {
-                        cellRefs.current[y * 10 + x] = el;
-                      }}
+                      ref={cellRefCallbacks[y * 10 + x]}
                       cell={cell}
                       isPlayer={isPlayer}
                       lang={lang}
                       showShip={false}
                       isPreview={isPreview}
-                      previewValid={isPreviewValid}
+                      previewValid={isPreview ? isPreviewValid : false}
                       tabIndex={cellTabIndex}
-                      onMouseEnter={() => {
-                        if (isPlacementPhase) {
-                          setActiveCoord({ x, y });
-                        }
-                      }}
-                      onFocus={() => {
-                        setFocusedCoord({ x, y });
-                        if (isPlacementPhase) {
-                          setActiveCoord({ x, y });
-                        }
-                      }}
-                      onKeyDown={(e) => handleCellKeyDown(x, y, e)}
-                      onClick={() => {
-                        if (isPlacementPhase && onPlaceShip) {
-                          onPlaceShip(x, y);
-                        } else if (onCellClick) {
-                          onCellClick(x, y);
-                        }
-                      }}
+                      onMouseEnter={showPlacementHover ? handleCellMouseEnter : undefined}
+                      onFocus={handleCellFocus}
+                      onKeyDown={handleCellKeyDown}
+                      onClick={handleCellClick}
                       disabled={isCellDisabled}
                     />
                   );
@@ -250,4 +274,4 @@ const Board: React.FC<BoardProps> = ({
   );
 };
 
-export default Board;
+export default React.memo(Board);
