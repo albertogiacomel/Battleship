@@ -8,8 +8,8 @@ export async function verifyGameplay(page, gameId) {
  await delay(50);
  if(gameId==='battleship'){
   await clickText('^Random$');await clickText('START BATTLE');
-  await wait("document.querySelectorAll('[role=button][aria-disabled=false]').length>0");
-  await evaluate("document.querySelector('[role=button][aria-disabled=false][aria-label*=Sconosciuta]').click()");
+  await wait("document.querySelectorAll('[role=gridcell][aria-disabled=false]').length>0");
+  await evaluate("document.querySelector('[role=gridcell][aria-disabled=false][aria-label*=Unknown]').click()");
   await wait("localStorage.getItem('battleship_save_v1')&&JSON.parse(localStorage.getItem('battleship_save_v1')).gameState.logs.length>1");
  } else if(gameId==='f1-paper-circuit'){
   await clickText('1 VS 1 LOCAL');

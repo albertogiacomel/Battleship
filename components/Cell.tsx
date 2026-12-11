@@ -1,7 +1,8 @@
 import React from 'react';
-import { CellData } from '../types';
+import { CellData, Language } from '../types';
 import { cn } from '../lib/utils';
 import { GAME_ASSETS } from '../constants';
+import { DICTIONARY } from '../lib/translations';
 
 interface CellProps {
   cell: CellData;
@@ -12,9 +13,14 @@ interface CellProps {
   previewValid?: boolean;
   className?: string;
   isPlayer?: boolean; // Added to determine fog visibility
+  lang?: Language;
+  tabIndex?: number;
+  onFocus?: React.FocusEventHandler<HTMLDivElement>;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }
 
-const Cell: React.FC<CellProps> = ({ 
+const Cell = React.forwardRef<HTMLDivElement, CellProps>(({ 
   cell, 
   onClick, 
   showShip, 
@@ -22,8 +28,13 @@ const Cell: React.FC<CellProps> = ({
   isPreview, 
   previewValid,
   className,
-  isPlayer = false
-}) => {
+  isPlayer = false,
+  lang = 'en',
+  tabIndex,
+  onFocus,
+  onMouseEnter,
+  onKeyDown,
+}, ref) => {
   const isShip = cell.status === 'ship' || cell.status === 'sunk';
   const isHit = cell.status === 'hit' || cell.status === 'sunk';
   const isMiss = cell.status === 'miss';
@@ -35,32 +46,38 @@ const Cell: React.FC<CellProps> = ({
   const showWater = !isFoggy && !hasVisibleShip;
 
   // Accessibility helpers
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!disabled && onClick && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       onClick();
+      return;
     }
+    onKeyDown?.(e);
   };
 
   const colLabel = String.fromCharCode(65 + cell.x); // A, B, C...
   const rowLabel = cell.y + 1; // 1, 2, 3...
+  const statusLabels = DICTIONARY[lang].cellStatus;
   const statusLabel = isPlayer 
-    ? (isShip ? (isHit ? (isSunk ? 'Affondata' : 'Colpita') : 'Nave') : (isMiss ? 'Mancato' : 'Vuota'))
-    : (isHit ? (isSunk ? 'Affondata' : 'Colpita') : (isMiss ? 'Mancato' : 'Sconosciuta'));
+    ? (isShip ? (isHit ? (isSunk ? statusLabels.sunk : statusLabels.hit) : statusLabels.ship) : (isMiss ? statusLabels.miss : statusLabels.empty))
+    : (isHit ? (isSunk ? statusLabels.sunk : statusLabels.hit) : (isMiss ? statusLabels.miss : statusLabels.unknown));
 
   return (
     <div
-      role="button"
-      tabIndex={!disabled ? 0 : -1}
+      ref={ref}
+      role="gridcell"
+      tabIndex={tabIndex ?? (!disabled ? 0 : -1)}
       aria-label={`${colLabel}${rowLabel}, ${statusLabel}`}
       aria-disabled={disabled}
       onClick={!disabled ? onClick : undefined}
+      onFocus={onFocus}
+      onMouseEnter={onMouseEnter}
       onKeyDown={handleKeyDown}
       className={cn(
         "board-cell relative w-full h-full aspect-square border border-white/5 flex items-center justify-center transition-all duration-200 overflow-hidden outline-none",
         "bg-ocean-950",
         !disabled && !isHit && !isMiss && "cursor-crosshair hover:bg-white/10",
-        !disabled && "focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:z-50",
+        "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400",
         // Subtle Preview Borders/Tint behind the SVG
         isPreview && previewValid && "after:absolute after:inset-0 after:bg-green-500/10 after:border after:border-green-400/50 after:z-20",
         isPreview && !previewValid && "after:absolute after:inset-0 after:bg-red-500/10 after:border after:border-red-400/50 after:z-20",
@@ -94,7 +111,8 @@ const Cell: React.FC<CellProps> = ({
         <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
            <img 
              src={GAME_ASSETS.fire} 
-             alt="Fire" 
+             alt="" 
+             aria-hidden="true"
              className="w-full h-full object-contain animate-pulse-fast drop-shadow-lg scale-125"
            />
         </div>
@@ -111,6 +129,8 @@ const Cell: React.FC<CellProps> = ({
       <div className="absolute inset-0 pointer-events-none border border-white/5 z-30"></div>
     </div>
   );
-};
+});
+
+Cell.displayName = 'Cell';
 
 export default React.memo(Cell);
