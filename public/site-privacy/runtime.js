@@ -72,7 +72,7 @@
   const text = {
     it: {
       privacy: 'Privacy', choices: 'Preferenze privacy', ad: 'Pubblicità',
-      home: 'Torna alla homepage', navigation: 'Navigazione Giacomel.info', languages: 'Lingua',
+      home: 'Torna alla homepage', navigation: 'Navigazione Giacomel.info', headerNavigation: 'Navigazione superiore Giacomel.info', footerNavigation: 'Navigazione piè di pagina Giacomel.info', languages: 'Lingua',
       notice: 'Scegli se attivare servizi facoltativi. Puoi continuare senza: i progressi restano salvati.',
       description: 'Scegli solo ciò che ti serve. Per i minori decide un genitore o tutore; il pannello non verifica età o identità.',
       decline: 'Rifiuta facoltativi', accept: 'Salva scelte', save: 'Salva scelte',
@@ -83,7 +83,7 @@
     },
     en: {
       privacy: 'Privacy', choices: 'Privacy preferences', ad: 'Advertisement',
-      home: 'Back to homepage', navigation: 'Giacomel.info navigation', languages: 'Language',
+      home: 'Back to homepage', navigation: 'Giacomel.info navigation', headerNavigation: 'Giacomel.info header navigation', footerNavigation: 'Giacomel.info footer navigation', languages: 'Language',
       notice: 'Choose whether to enable optional services. You can continue without them; saved progress stays.',
       description: 'Choose only what you need. A parent or guardian decides for children; this panel does not verify age or identity.',
       decline: 'Decline optional', accept: 'Save choices', save: 'Save choices',
@@ -232,7 +232,11 @@
       const visible = (link.textContent || '').replace(/\s+/gu, ' ').trim();
       link.setAttribute('aria-label', visible ? visible + ' — ' + text[lang()].home : text[lang()].home);
     }
-    for (const nav of document.querySelectorAll('[data-site-nav]')) nav.setAttribute('aria-label', text[lang()].navigation);
+    for (const nav of document.querySelectorAll('[data-site-nav]')) {
+      const kind = nav.dataset.siteNav;
+      const isHeader = kind === 'header' || (kind !== 'footer' && Boolean(nav.closest('[data-site-header], header')));
+      nav.setAttribute('aria-label', isHeader ? text[lang()].headerNavigation : text[lang()].footerNavigation);
+    }
     for (const group of document.querySelectorAll('[data-site-languages]')) group.setAttribute('aria-label', text[lang()].languages);
     for (const button of document.querySelectorAll('[data-site-language]')) {
       const code = (button.dataset.siteLanguage || '').toUpperCase();
@@ -247,6 +251,33 @@
     if (policyTitle) document.title = policyTitle.textContent + ' — Giacomel.info';
     for (const label of document.querySelectorAll('.site-ad-label')) label.textContent = text[lang()].ad;
     for (const aside of document.querySelectorAll('[data-site-ad]')) aside.setAttribute('aria-label', text[lang()].ad);
+    syncKlaroA11y();
+  }
+
+  function syncKlaroA11y(root = document.getElementById('klaro')) {
+    if (!root) return { modal: null, open: false };
+    const notice = root.querySelector('.cookie-notice');
+    if (notice && !document.getElementById('id-cookie-title')) {
+      if (notice.getAttribute('aria-labelledby') === 'id-cookie-title') notice.removeAttribute('aria-labelledby');
+      if (notice.getAttribute('aria-label') !== text[lang()].choices) notice.setAttribute('aria-label', text[lang()].choices);
+    }
+    const modal = root.querySelector('.cm-modal');
+    const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
+    if (modal) {
+      if (modal.getAttribute('role') !== 'dialog') modal.setAttribute('role', 'dialog');
+      if (modal.getAttribute('aria-modal') !== 'true') modal.setAttribute('aria-modal', 'true');
+      const title = modal.querySelector('.cm-header .title');
+      if (title) {
+        if (title.id !== 'site-privacy-modal-title') title.id = 'site-privacy-modal-title';
+        if (title.getAttribute('role') !== 'heading') title.setAttribute('role', 'heading');
+        if (title.getAttribute('aria-level') !== '2') title.setAttribute('aria-level', '2');
+        if (modal.getAttribute('aria-labelledby') !== 'site-privacy-modal-title') modal.setAttribute('aria-labelledby', 'site-privacy-modal-title');
+      }
+      // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
+      // Keep the real native checkboxes keyboard reachable without forking Klaro.
+      if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
+    }
+    return { modal, open };
   }
 
   function makeChoices() {
@@ -298,7 +329,7 @@
     let header = document.querySelector('[data-site-header]');
     if (!header) {
     header = document.createElement('header'); header.className = 'site-header'; header.dataset.siteHeader = '';
-    const nav = document.createElement('nav'); nav.className = 'site-shell-inner'; nav.dataset.siteNav = '';
+    const nav = document.createElement('nav'); nav.className = 'site-shell-inner'; nav.dataset.siteNav = 'header';
     const languages = document.createElement('div'); languages.className = 'site-languages'; languages.setAttribute('role', 'group'); languages.dataset.siteLanguages = '';
     for (const language of ['it', 'en']) {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.siteLanguage = language; button.lang = language; button.textContent = language.toUpperCase();
@@ -310,7 +341,7 @@
     let footer = document.querySelector('[data-site-footer]');
     if (!footer) {
     footer = document.createElement('footer'); footer.className = 'site-footer'; footer.dataset.siteFooter = '';
-    const inner = document.createElement('nav'); inner.className = 'site-shell-inner'; inner.dataset.siteNav = ''; inner.append(homeLink(true), makeChoices()); footer.appendChild(inner); document.body.appendChild(footer);
+    const inner = document.createElement('nav'); inner.className = 'site-shell-inner'; inner.dataset.siteNav = 'footer'; inner.append(homeLink(true), makeChoices()); footer.appendChild(inner); document.body.appendChild(footer);
     } else for (const button of footer.querySelectorAll('[data-site-privacy-open]')) bindChoices(button);
     translate();
     let attached = false;
@@ -375,20 +406,22 @@
         const next = current < 0 ? 0 : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
         event.preventDefault(); controls[next].focus();
       });
-      new MutationObserver(() => {
-      const modal = privacyRoot.querySelector('.cm-modal');
-      const open = Boolean(modal && getComputedStyle(modal).display !== 'none');
-      // Klaro 0.7's flat service list omits the visible flag used for tabIndex.
-      // Keep the real native checkboxes keyboard reachable without forking Klaro.
-      if (open) for (const input of modal.querySelectorAll('input:not(:disabled)')) input.tabIndex = 0;
+      const handlePrivacyMutation = () => {
+      const { modal, open } = syncKlaroA11y(privacyRoot);
       const controller = window.__gameKit?.lifecycle;
       if (controller) { if (open) controller.pause('privacy-consent'); else controller.resume('privacy-consent'); }
+      if (open && !modalWasOpen) {
+        const initialFocus = modal.querySelector('button.hide') || [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')].find(node => node.getBoundingClientRect().width > 0);
+        if (initialFocus && !modal.contains(document.activeElement)) initialFocus.focus();
+      }
       if (modalWasOpen && !open) {
         const target = opener?.isConnected && opener.getBoundingClientRect().width > 0 ? opener : (window.__gameKit?.settingsButton || document.querySelector('[data-site-language][aria-pressed=true]'));
         target?.focus();
       }
       modalWasOpen = open;
-    }).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    };
+      new MutationObserver(handlePrivacyMutation).observe(privacyRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      handlePrivacyMutation();
     }
     // The host may finish restoring its saved language while Klaro is loading.
     translate();

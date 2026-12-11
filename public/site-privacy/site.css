@@ -37,6 +37,22 @@
 #klaro .cm-service label{overflow-wrap:anywhere}
 #klaro .cm-service .purposes{display:none}
 #klaro .cm-list-input{min-height:24px}
+#klaro .cm-list-label .slider{box-sizing:border-box;background-color:#e2e8f0;border:1.5px solid #64748b;box-shadow:none}
+#klaro .cm-list-label .slider::before{background-color:#475569;bottom:3.5px;left:3.5px}
+#klaro .cm-list-input:checked + .cm-list-label .slider{background-color:#1d4ed8;border-color:#1d4ed8}
+#klaro .cm-list-input:checked + .cm-list-label .slider::before{background-color:#ffffff;transform:translateX(20px)}
+#klaro .cm-list-input:focus + .cm-list-label .slider{box-shadow:none}
+#klaro .cm-list-input:focus-visible + .cm-list-label .slider{outline:3px solid #2563eb;outline-offset:2px}
+.dark #klaro .cm-list-label .slider{background-color:#334155;border-color:#94a3b8}
+.dark #klaro .cm-list-label .slider::before{background-color:#f8fafc}
+.dark #klaro .cm-list-input:checked + .cm-list-label .slider{background-color:#2563eb;border-color:#2563eb}
+.dark #klaro .cm-list-input:checked + .cm-list-label .slider::before{background-color:#ffffff}
+.dark #klaro .cm-list-input:focus-visible + .cm-list-label .slider{outline-color:#93c5fd}
+.colorblind #klaro .cm-list-label .slider,[data-ag-theme=colorblind] #klaro .cm-list-label .slider{background-color:#e2e8f0;border-color:#64748b}
+.colorblind #klaro .cm-list-label .slider::before,[data-ag-theme=colorblind] #klaro .cm-list-label .slider::before{background-color:#475569}
+.colorblind #klaro .cm-list-input:checked + .cm-list-label .slider,[data-ag-theme=colorblind] #klaro .cm-list-input:checked + .cm-list-label .slider{background-color:hsl(var(--site-primary));border-color:hsl(var(--site-primary))}
+.colorblind #klaro .cm-list-input:checked + .cm-list-label .slider::before,[data-ag-theme=colorblind] #klaro .cm-list-input:checked + .cm-list-label .slider::before{background-color:#ffffff}
+@media (forced-colors: active){#klaro .cm-list-label .slider{background-color:Canvas;border:2px solid ButtonText;forced-color-adjust:none}#klaro .cm-list-label .slider::before{background-color:ButtonText}#klaro .cm-list-input:checked + .cm-list-label .slider{background-color:Highlight;border-color:Highlight}#klaro .cm-list-input:checked + .cm-list-label .slider::before{background-color:HighlightText}#klaro .cm-list-input:focus-visible + .cm-list-label .slider{outline:2px solid Highlight;outline-offset:2px}}
 #klaro .cookie-notice{box-sizing:border-box;width:calc(100% - 32px);max-width:28rem;right:16px;bottom:16px;border:1px solid #64748b;border-radius:12px;box-shadow:0 8px 24px #0002}
 #klaro .cookie-notice .cn-body{padding:16px}
 #klaro .cookie-notice .cn-body p{margin:0 0 12px;font-size:15px}
@@ -66,7 +82,7 @@
 @media(max-width:600px){.site-header .site-shell-inner,.site-footer .site-shell-inner{padding:8px var(--site-gutter)}.site-footer .site-shell-inner{flex-direction:column;align-items:stretch;gap:4px}.site-footer [data-site-home]{justify-content:flex-start}.site-footer .site-privacy-links{width:100%}.site-policy{padding:32px var(--site-gutter) 20px}#klaro .cm-buttons,#klaro .cm-footer-buttons{grid-template-columns:minmax(0,1fr)}#klaro .cookie-modal .cm-modal{width:calc(100% - 16px);max-height:calc(100dvh - 16px);margin:8px}#klaro .cm-header,#klaro .cm-body,#klaro .cm-footer{padding:16px}}
 :fullscreen .site-header,:fullscreen .site-footer,html:fullscreen .site-header,html:fullscreen .site-footer,body:fullscreen .site-header,body:fullscreen .site-footer,html:has(:fullscreen) .site-header,html:has(:fullscreen) .site-footer,body:has(:fullscreen) .site-header,body:has(:fullscreen) .site-footer,html:has(.ag-fullscreen) .site-header,html:has(.ag-fullscreen) .site-footer,body:has(.ag-fullscreen) .site-header,body:has(.ag-fullscreen) .site-footer,html.ag-fullscreen .site-header,html.ag-fullscreen .site-footer,body.ag-fullscreen .site-header,body.ag-fullscreen .site-footer,.fullscreen-mode .site-header,.fullscreen-mode .site-footer,.ag-fullscreen-active .site-header,.ag-fullscreen-active .site-footer,.ag-fullscreen ~ .site-header,.ag-fullscreen ~ .site-footer,.ag-fullscreen .site-header,.ag-fullscreen .site-footer{display:none!important}
 @media(max-height:550px) and (orientation:landscape){.playing .site-header,.playing .site-footer,.ag-game .site-header,.ag-game .site-footer,html:has(.ag-game) .site-header,html:has(.ag-game) .site-footer{display:none!important}}
-@media(prefers-reduced-motion:reduce){#klaro *, .site-header *, .site-footer *{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){#klaro *,#klaro *::before,#klaro *::after,.site-header *,.site-footer *{transition:none!important;animation:none!important}}
 
 /* Aural UI tactile feedback and tabular numbers */
 .site-header a:active:not([aria-disabled="true"]),
