@@ -130,18 +130,12 @@ const App: React.FC = () => {
   }, [gameState.logs]);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        gameState.phase === 'setup' && 
-        (e.key === 'r' || e.key === 'R') && 
-        (e.target as HTMLElement).tagName !== 'INPUT'
-      ) {
-        setOrientation(prev => prev === 'horizontal' ? 'vertical' : 'horizontal');
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [gameState.phase]);
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const handleRotateShip = useCallback(() => {
+    setOrientation(prev => prev === 'horizontal' ? 'vertical' : 'horizontal');
+  }, []);
 
   // --- Helpers ---
   const playSfx = (type: 'hit' | 'miss' | 'sunk' | 'start' | 'click') => {
@@ -522,6 +516,7 @@ const App: React.FC = () => {
                       currentShipToPlace={SHIPS[currentShipIndex]}
                       orientation={orientation}
                       onPlaceShip={handlePlaceShip}
+                      onRotateShip={handleRotateShip}
                       className="mx-auto"
                       lang={lang}
                     />

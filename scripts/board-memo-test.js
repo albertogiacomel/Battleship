@@ -154,18 +154,32 @@ test('applyShipHit preserves ships array on miss and clones only the hit ship on
   assert.equal(Object.is(hitResult.hitShip, hitResult.ships[1]), true);
 });
 
-test('Cell and Board are wrapped in React.memo and Cell passes coordinates to onClick', () => {
+test('Cell and Board are wrapped in React.memo and Cell passes coordinates to callbacks', () => {
   const memoSymbol = Symbol.for('react.memo');
+  const forwardRefSymbol = Symbol.for('react.forward_ref');
   assert.equal(Cell.$$typeof, memoSymbol);
+  assert.equal(Cell.type.$$typeof, forwardRefSymbol);
   assert.equal(Board.$$typeof, memoSymbol);
 
   const calls = [];
-  const onClick = (x, y) => calls.push([x, y]);
+  const onClick = (x, y) => calls.push(['click', x, y]);
+  const onFocus = (x, y) => calls.push(['focus', x, y]);
+  const onMouseEnter = (x, y) => calls.push(['enter', x, y]);
+  const onKeyDown = (x, y, e) => calls.push(['key', x, y, e.key]);
   const cellData = { x: 7, y: 4, status: 'empty' };
 
-  const enabledTree = Cell.type({ cell: cellData, onClick, disabled: false });
+  const enabledTree = Cell.type.render(
+    { cell: cellData, onClick, onFocus, onMouseEnter, onKeyDown, disabled: false },
+    null
+  );
   enabledTree.props.onClick();
-  assert.deepEqual(calls, [[7, 4]]);
+  enabledTree.props.onFocus();
+  enabledTree.props.onMouseEnter();
+  assert.deepEqual(calls, [
+    ['click', 7, 4],
+    ['focus', 7, 4],
+    ['enter', 7, 4],
+  ]);
 
   let prevented = false;
   enabledTree.props.onKeyDown({
@@ -175,31 +189,50 @@ test('Cell and Board are wrapped in React.memo and Cell passes coordinates to on
     },
   });
   assert.equal(prevented, true);
-  assert.deepEqual(calls, [[7, 4], [7, 4]]);
+  enabledTree.props.onKeyDown({
+    key: 'ArrowRight',
+    preventDefault: () => {},
+  });
+  assert.deepEqual(calls, [
+    ['click', 7, 4],
+    ['focus', 7, 4],
+    ['enter', 7, 4],
+    ['click', 7, 4],
+    ['key', 7, 4, 'ArrowRight'],
+  ]);
 
-  const disabledTree = Cell.type({ cell: cellData, onClick, disabled: true });
+  const disabledTree = Cell.type.render({ cell: cellData, onClick, onKeyDown, disabled: true }, null);
   assert.equal(disabledTree.props.onClick, undefined);
   disabledTree.props.onKeyDown({
     key: ' ',
     preventDefault: () => {},
   });
-  assert.deepEqual(calls, [[7, 4], [7, 4]]);
+  assert.deepEqual(calls, [
+    ['click', 7, 4],
+    ['focus', 7, 4],
+    ['enter', 7, 4],
+    ['click', 7, 4],
+    ['key', 7, 4, 'ArrowRight'],
+    ['key', 7, 4, ' '],
+  ]);
 });
 
-test('Board gates hover overlays to active placement and shares one stable onClick across all 100 cells', () => {
+test('Board gates hover handlers to active placement and shares stable callbacks across all 100 cells', () => {
   const grid = gameLogic.createEmptyGrid();
   const noop = () => {};
 
-  // Render Board.type with a minimal React dispatcher stub for useState/useCallback/useEffect
+  // Render Board.type with a minimal React dispatcher stub for hooks used by Board
   const prevDispatcher = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher.current;
   React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher.current = {
     useState: init => [typeof init === 'function' ? init() : init, () => {}],
     useCallback: fn => fn,
     useEffect: () => {},
+    useRef: init => ({ current: init }),
+    useMemo: fn => fn(),
   };
 
   try {
-    // 1. Combat mode: no hover overlays, no onMouseLeave, single shared onClick across all 100 cells
+    // 1. Combat mode: no duplicate hover overlays, no onMouseEnter, shared callbacks across all 100 cells
     const combatTree = Board.type({
       grid,
       ships: [],
@@ -217,14 +250,21 @@ test('Board gates hover overlays to active placement and shares one stable onCli
 
     const combatCells = collectElements(combatTree, el => el.type === Cell);
     assert.equal(combatCells.length, 100);
-    const sharedHandler = combatCells[0].props.onClick;
-    assert.equal(typeof sharedHandler, 'function');
+    const sharedClick = combatCells[0].props.onClick;
+    const sharedFocus = combatCells[0].props.onFocus;
+    const sharedKeyDown = combatCells[0].props.onKeyDown;
+    assert.equal(typeof sharedClick, 'function');
+    assert.equal(typeof sharedFocus, 'function');
+    assert.equal(typeof sharedKeyDown, 'function');
     for (const cellEl of combatCells) {
-      assert.equal(Object.is(cellEl.props.onClick, sharedHandler), true);
+      assert.equal(Object.is(cellEl.props.onClick, sharedClick), true);
+      assert.equal(Object.is(cellEl.props.onFocus, sharedFocus), true);
+      assert.equal(Object.is(cellEl.props.onKeyDown, sharedKeyDown), true);
+      assert.equal(cellEl.props.onMouseEnter, undefined);
       assert.equal(cellEl.props.previewValid, false);
     }
 
-    // 2. Placement mode with ship to place: 100 hover overlays rendered
+    // 2. Placement mode with ship to place: shared onMouseEnter attached directly to cells, no duplicate overlays
     const placementTree = Board.type({
       grid,
       ships: [],
@@ -240,9 +280,17 @@ test('Board gates hover overlays to active placement and shares one stable onCli
       placementTree,
       el => typeof el.key === 'string' && el.key.startsWith('hover-')
     );
-    assert.equal(placementHoverOverlays.length, 100);
+    assert.equal(placementHoverOverlays.length, 0);
 
-    // 3. Placement mode after final ship is placed (currentShipToPlace undefined): 0 hover overlays
+    const placementCells = collectElements(placementTree, el => el.type === Cell);
+    assert.equal(placementCells.length, 100);
+    const sharedMouseEnter = placementCells[0].props.onMouseEnter;
+    assert.equal(typeof sharedMouseEnter, 'function');
+    for (const cellEl of placementCells) {
+      assert.equal(Object.is(cellEl.props.onMouseEnter, sharedMouseEnter), true);
+    }
+
+    // 3. Placement mode after final ship is placed (currentShipToPlace undefined): onMouseEnter omitted
     const placementDoneTree = Board.type({
       grid,
       ships: [],
@@ -254,11 +302,11 @@ test('Board gates hover overlays to active placement and shares one stable onCli
       lang: 'en',
     });
 
-    const doneHoverOverlays = collectElements(
-      placementDoneTree,
-      el => typeof el.key === 'string' && el.key.startsWith('hover-')
-    );
-    assert.equal(doneHoverOverlays.length, 0);
+    const doneCells = collectElements(placementDoneTree, el => el.type === Cell);
+    assert.equal(doneCells.length, 100);
+    for (const cellEl of doneCells) {
+      assert.equal(cellEl.props.onMouseEnter, undefined);
+    }
   } finally {
     React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher.current = prevDispatcher;
   }

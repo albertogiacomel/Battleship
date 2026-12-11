@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "source": {
     "repository": "albertogiacomel/videogames-kit",
-    "commit": "5b7b3285fe33108cfac38b8229b72ac12cba9f21",
+    "commit": "35536bbdfe9bdc93842aa54c4379f346f70607f9",
     "dirty": false
   },
   "files": [
@@ -29,13 +29,13 @@
     },
     {
       "path": "src/index.d.ts",
-      "bytes": 6547,
-      "sha256": "78740c602171c9be1a72d242959d52c2c9665693b13c0317276749075383f440"
+      "bytes": 6642,
+      "sha256": "0c56b46372045a5f9bb41863691540cec06f548050a606aa65b60742422c8412"
     },
     {
       "path": "src/index.js",
-      "bytes": 600,
-      "sha256": "e1be9e90229959077830afc39a64176af86617faf5b8e0aef9b6cc5693add85c"
+      "bytes": 622,
+      "sha256": "6727d397eb73b8ab6c9928fed483c6adb394d09d2877657374b28b64bbb91bbd"
     },
     {
       "path": "src/input.js",
@@ -49,8 +49,8 @@
     },
     {
       "path": "src/integration.js",
-      "bytes": 9151,
-      "sha256": "5680e3d7042303253dd64fd6970e817adcf33ac23abbecb6c41b2f44b5f8dfff"
+      "bytes": 9057,
+      "sha256": "8d5eb389cb8c3e2940537056c77d2821248efedaf7e438d67bac59656df7019b"
     },
     {
       "path": "src/lifecycle.js",
@@ -79,18 +79,18 @@
     },
     {
       "path": "src/ui.js",
-      "bytes": 7807,
-      "sha256": "ba959c8daa67a2f6feda9b20a470bd2b48a9ca8bc4b5bc150607d173a507fe3f"
+      "bytes": 8090,
+      "sha256": "6f8a7f19b4540b5750c83cb16c74b17330b486da2fb7e2f95d4745981f0845b3"
     },
     {
       "path": "styles/game-ui.css",
-      "bytes": 8749,
-      "sha256": "3bfa10636b4877b9af643149c6cb87be423db24f7e01cc91de5ff5f2d47fe608"
+      "bytes": 8955,
+      "sha256": "b97ba844fb3f128d92ca9870ee87a9e7dea8ea3766568556e6e19e91298bac33"
     },
     {
       "path": "styles/integration.css",
       "bytes": 1060,
-      "sha256": "54463dff867ce899565bccccd6755206f39c7a43a490e7b353516f437367254d"
+      "sha256": "b10ff3b5276e76de3d506d23a2515a0f8ff6db726baf8d9fa7543db9afe6f724"
     },
     {
       "path": "adapters/react-ui.d.ts",

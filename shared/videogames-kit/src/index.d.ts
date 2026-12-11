@@ -66,6 +66,7 @@ export class AssetLoader {
   constructor(options?: { imageFactory?: () => HTMLImageElement });
   load(entries: Record<string, string>, options?: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void }): Promise<Map<string, HTMLImageElement>>;
 }
+export function getFocusableControls(container: ParentNode | null | undefined): HTMLElement[];
 export class AppearanceController {
   constructor(root: HTMLElement, settings: SettingsStore, options?: { matchMedia?: (query: string) => MediaQueryList });
   dispose(): void;
